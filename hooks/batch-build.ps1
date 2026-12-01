@@ -1,16 +1,63 @@
-﻿param(
+﻿<#
+.SYNOPSIS
+    Compila una solucion Batch (Debug y Release) con el MSBuild de Visual Studio y copia los
+    binarios de Release a C:\ais\<Proyecto>\Procesos\Exes.
+
+.DESCRIPTION
+    Hasta la 3.31.0 compilaba con `dotnet build`, en contra de la regla del resto de hooks de
+    Batch (installer-batch, actualizador-build): el CLI dotnet no compila los proyectos .NET
+    Framework en formato antiguo. Y no miraba el codigo de salida, asi que si la compilacion
+    fallaba copiaba a AIS los binarios ANTERIORES y decia "OK".
+
+    Ahora el compilador es el de lib-msbuild.ps1 (Resolve-RsVsMsBuildOrExit: la instancia de
+    Visual Studio mas nueva con su VisualStudioVersion; $env:RS_VS_VERSION fija otra) y cualquier
+    fallo de compilacion termina el script con exit != 0 SIN copiar nada.
+
+.PARAMETER solution
+    Nombre de la solucion, sin .sln (Batch\Soluciones\<solution>.sln).
+
+.PARAMETER workspace
+    Raiz del workspace (trunk).
+
+.NOTES
+    $env:RS_MSBUILD = ruta a un msbuild.exe concreto: se usa ese y no se pasa VisualStudioVersion
+    (cada MSBuild trae la suya por defecto).
+#>
+param(
     [string]$solution,
     [string]$workspace
 )
 
-
 $OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8
-$solutionPath = "$workspace\Batch\Soluciones\$solution.sln"
+. (Join-Path $PSScriptRoot "lib-msbuild.ps1")
+
+$solutionPath = Join-Path (Join-Path (Join-Path $workspace "Batch") "Soluciones") "$solution.sln"
+if (-not (Test-Path -LiteralPath $solutionPath)) {
+    Write-Host "ERROR: no se encuentra la solucion $solutionPath"
+    exit 1
+}
+
+if ($env:RS_MSBUILD) {
+    $msbuild = $env:RS_MSBUILD
+    $vsArgs  = @()
+    Write-Host "msbuild (RS_MSBUILD): $msbuild"
+} else {
+    $vs      = Resolve-RsVsMsBuildOrExit
+    $msbuild = $vs.msbuild
+    $vsArgs  = @("-p:VisualStudioVersion=$($vs.visual_studio_version)")
+}
 
 Write-Host "Building Batch solution..."
 
-dotnet build "$solutionPath" -c Debug
-dotnet build "$solutionPath" -c Release
+# -restore + RestorePackagesConfig: sustituye la restauracion implicita de dotnet build, incluidos
+# los proyectos que aun usan packages.config.
+foreach ($configuracion in @('Debug', 'Release')) {
+    & $msbuild $solutionPath -restore -p:RestorePackagesConfig=true "-p:Configuration=$configuracion" @vsArgs -m -nologo -v:minimal
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: la compilacion $configuracion de $solution fallo (exit $LASTEXITCODE): no se copia nada a AIS"
+        exit $LASTEXITCODE
+    }
+}
 
 # Localizar bin\Release — probar rutas más comunes
 $candidatos = @(

@@ -107,9 +107,13 @@ La lista del gate se puede ampliar por proyecto con `odpDependencies` en
 
 ## Compilación
 
-`hooks/batch-build.ps1` usa `dotnet build`. **Verificado**: aplica correctamente el
-`Directory.Build.targets` y genera el `.exe.config` completo, con su bloque `<runtime>` y los
-redirects al día. No hace falta cambiarlo.
+`hooks/batch-build.ps1` compila la `.sln` (Debug y Release) con el **MSBuild de Visual Studio**
+(`lib-msbuild.ps1`: la instancia más nueva —VS 2026 si está— con su `VisualStudioVersion`;
+`RS_VS_VERSION` fija otra, `RS_MSBUILD` un `msbuild.exe` concreto), con `-restore` y
+`RestorePackagesConfig=true`. Hasta la 3.31.0 usaba `dotnet build`, que no compila los proyectos
+.NET Framework en formato antiguo; y no miraba el código de salida, así que con la compilación
+rota copiaba a AIS los binarios anteriores. Ahora un fallo termina con exit != 0 **sin copiar**.
+MSBuild también aplica el `Directory.Build.targets`.
 
 `hooks/installer-batch.ps1` usa `msbuild /t:Rebuild` sobre los csproj-exe (no la `.sln`), por los
 motivos de coherencia de build documentados en `hooks/README.md`. También aplica el

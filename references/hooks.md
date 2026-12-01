@@ -187,7 +187,7 @@ directorio inexistente — fallando abiertas y sin avisar. Los restos los retira
 
 | Script | Parámetros | Descripción |
 |--------|-----------|-------------|
-| `hooks/batch-build.ps1` | `<Solution> "<workspace>"` | Build Debug+Release y copia binarios a `C:\ais\<proyecto>\Procesos\Exes` |
+| `hooks/batch-build.ps1` | `<Solution> "<workspace>"` | Build Debug+Release con el **MSBuild de Visual Studio** (`lib-msbuild.ps1`; `RS_VS_VERSION` / `RS_MSBUILD` para fijarlo) y copia binarios a `C:\ais\<proyecto>\Procesos\Exes`. ⛔ Si la compilación falla sale con exit != 0 sin copiar (hasta 3.31.0 usaba `dotnet build` y copiaba los binarios anteriores). Tests: `tests/BatchBuild.Tests.ps1` |
 | `hooks/online-publish.ps1` | `<csproj> [<Profile>]` | Publish MSBuild con perfil — `FolderProfile1` es solo el default del script, NO asumir que es el nombre real: verificar `<WebFolder>\Properties\PublishProfiles\*.pubxml` antes |
 | `hooks/service-build.ps1` | `<slnPath> [<workspace>]` | Build de solución `tipo=Servicio` — código con MSBuild + instalador `.vdproj` con devenv (degrada a solo-código si falta devenv). No copia a AIS; el `.msi`/`setup.exe` es el entregable |
 | `hooks/copy-ais.ps1` | `<source> <workspace>` | Copia binarios a destino AIS del proyecto |
