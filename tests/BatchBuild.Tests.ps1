@@ -34,9 +34,11 @@ BeforeAll {
         #>
         param([string]$Sol = "RSProcTest")
         $ws = Join-Path (Join-Path $TestDrive ("p_" + [Guid]::NewGuid().ToString("N"))) "trunk"
-        $sol = Join-Path (Join-Path $ws "Batch") "Soluciones"
-        New-Item -ItemType Directory -Path $sol -Force | Out-Null
-        Set-Content -LiteralPath (Join-Path $sol "$Sol.sln") -Value "sln"
+        # Ojo: PowerShell no distingue mayusculas en las variables; $carpetaSln, no $sol, que
+        # pisaria el parametro $Sol.
+        $carpetaSln = Join-Path (Join-Path $ws "Batch") "Soluciones"
+        New-Item -ItemType Directory -Path $carpetaSln -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $carpetaSln "$Sol.sln") -Value "sln"
         $bin = Join-Path (Join-Path (Join-Path (Join-Path $ws "Batch") $Sol) "bin") "Release"
         New-Item -ItemType Directory -Path $bin -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $bin "$Sol.exe") -Value "binario viejo"
