@@ -1,5 +1,46 @@
 # RS Enterprise Agent — Changelog
 
+## 3.31.1 — 2026-12-01
+
+### `batch-build.ps1` compilaba con `dotnet build` y, si fallaba, desplegaba los binarios anteriores
+
+Lo señaló un usuario: el script de compilación de Batch usaba `dotnet build`, en contra de la regla
+de compilar con el MSBuild de Visual Studio que siguen el resto de hooks de Batch
+(`installer-batch.ps1`, `actualizador-build.ps1`) y que fija `lib-msbuild.ps1`: el CLI `dotnet` no
+compila los proyectos .NET Framework en formato antiguo. Al revisarlo salió algo peor: **no
+miraba el código de salida**. Con la compilación rota seguía adelante, copiaba a
+`C:\ais\<Proyecto>\Procesos\Exes` lo que hubiera en `bin\Release` —los binarios de la compilación
+anterior— y terminaba con "OK".
+
+- Compila con `Resolve-RsVsMsBuildOrExit` (`lib-msbuild.ps1`): la instancia de Visual Studio más
+  nueva, VS 2026 si está, con su `VisualStudioVersion`. `RS_VS_VERSION` fija otra y `RS_MSBUILD`
+  un `msbuild.exe` concreto.
+- `-restore -p:RestorePackagesConfig=true`: sustituye la restauración implícita de `dotnet build`,
+  incluidos los proyectos con `packages.config`.
+- Sin la `.sln`, sin MSBuild o con cualquier compilación fallida → exit != 0 y **no se copia
+  nada**. No cae a `dotnet` por su cuenta.
+- `references/batch-config.md` decía "usa `dotnet build`… no hace falta cambiarlo" y
+  `rs-editor-build` describía los pasos con `dotnet build`: corregidos.
+
+Tests: `tests/BatchBuild.Tests.ps1` (nuevo). Sin Visual Studio en la CI, MSBuild es un ejecutable
+falso que registra sus argumentos y falla en Release: se comprueban las dos pasadas, `-restore`, que
+no hay `dotnet` y que con un fallo no se copia.
+
+### El plugin `rs-validador` llevaba desde la 3.22.0 sin publicarse
+
+`plugins/rs-validador/` seguía en el repo (1.1.0, con su skill, sus comandos y su agente), pero no
+estaba en `.claude-plugin/marketplace.json`, así que no se podía instalar ni actualizar. La
+entrada se perdió en la fusión de la 3.22.0: una rama abierta antes de que entrara el validador
+también había salido como 3.11.0, y al resolver el conflicto en `marketplace.json` se conservó la
+versión de la rama, que no la tenía. La CI no lo vio porque solo comprobaba el plugin raíz.
+
+- Restaurada la entrada, con su versión 1.1.0 (el plugin no ha cambiado).
+- `.github/scripts/check_version.py` comprueba ahora que **cada** plugin de `plugins/` está en el
+  catálogo con la misma versión que su `plugin.json`, y que no hay entradas que apunten a carpetas
+  sin plugin. Tests: `tests/test_check_version.py` (nuevo).
+- `docs/plugin-architecture.md` §9.5: al resolver un conflicto en `marketplace.json`, conservar
+  todas las entradas.
+
 ## 3.31.0 — 2026-11-26
 
 ### `svn_add` añadió todo lo no versionado del working copy: 57 elementos, 1925 ficheros, `success: true`

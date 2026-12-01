@@ -43,8 +43,8 @@ Antes de ejecutar:
 
 ## Batch
 
-1. `dotnet build "Batch\Soluciones\<Solution>.sln" -c Debug`
-2. `dotnet build "Batch\Soluciones\<Solution>.sln" -c Release`
+1. MSBuild de Visual Studio (no `dotnet build`) sobre `Batch\Soluciones\<Solution>.sln`, `-p:Configuration=Debug`
+2. Igual con `-p:Configuration=Release`. ⛔ Si cualquiera de las dos falla, el hook sale con exit != 0 y **no copia nada**: reportar el error de compilación, no dar el despliegue por hecho.
 3. Ejecutables en `Batch\<Solution>\bin\Release\` (o `Batch\Soluciones\<Solution>\bin\Release\` según estructura)
 4. Copiar a AIS: `C:\ais\<proyecto>\Procesos\Exes\`
 

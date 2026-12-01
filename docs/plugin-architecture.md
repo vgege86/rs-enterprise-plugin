@@ -680,7 +680,11 @@ triggers no contaminan al agente C#.
    `skills/`, `agents/`, `commands/`, `references/`.
 2. Entrada nueva en el array `plugins` de `.claude-plugin/marketplace.json`, con
    `source: "./plugins/<nombre>"` y su `version`. La `version` de esa entrada y la de su
-   `plugin.json` deben quedar **idénticas** (misma regla que el plugin raíz).
+   `plugin.json` deben quedar **idénticas** (misma regla que el plugin raíz). Lo comprueba la CI
+   (`.github/scripts/check_version.py`, desde 3.31.1): un plugin de `plugins/` sin entrada, con
+   otra versión, o una entrada sin plugin, la rompen. ⛔ Al resolver un conflicto en
+   `marketplace.json`, conservar **todas** las entradas: en la 3.22.0 se perdió la de
+   `rs-validador` así y estuvo meses sin poder instalarse.
 3. `README.md` y `CHANGELOG.md` propios dentro de su carpeta. El CHANGELOG del repo raíz solo
    registra el alta del plugin, no su evolución posterior.
 4. La descripción del **marketplace** deja de describir a un solo plugin: revisarla.

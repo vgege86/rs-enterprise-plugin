@@ -31,7 +31,7 @@ En `SessionStart` corren dos scripts de `scripts/`, ambos con `-Quiet` (callan s
 ### Build / Deploy
 | Script | Uso |
 |--------|-----|
-| `batch-build.ps1 <Solution> <workspace>` | Build Debug+Release + copia a AIS |
+| `batch-build.ps1 <Solution> <workspace>` | Build Debug+Release con MSBuild de VS + copia a AIS (si falla, no copia) |
 | `online-publish.ps1 <Solution> <workspace> <profile>` | Build + publish Online con msbuild |
 | `service-build.ps1 <slnPath> <workspace>` | Build de servicio Windows (tipo=Servicio): código MSBuild + instalador .vdproj con devenv. No copia a AIS |
 | `copy-ais.ps1 <source> <workspace>` | Copia bin/Release completo a AIS |
