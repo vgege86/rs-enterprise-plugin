@@ -1,5 +1,42 @@
 # RS Enterprise Agent — Changelog
 
+## 3.31.2 — 2026-12-02
+
+### `mantis-cli attach` no adjuntaba nada (HTTP 400) y `download` guardaba el JSON en vez del fichero
+
+**`attach`.** En una instalación de cliente, cualquier llamada devolvía
+`HTTP 400 "Files not provided"` (`code 29`), con uno o con varios ficheros, aunque la issue
+existía y el mismo token funcionaba con `create`, `get`, `me` y `projects`. El bloque subía un
+multipart con el campo `files[]` por un `HttpClient` propio, y ese endpoint no lo acepta. Ya se
+había descartado el entrecomillado del `Content-Disposition` (el fallo clásico de .NET frente a
+PHP): forzado a mano, el error era idéntico. La vía que sí funciona, verificada en vivo, es JSON
+con el contenido en base64; responde **200 con el cuerpo vacío**. Además, el bloque daba el éxito
+por supuesto: con un 2xx construía `attached` con lo que había **enviado**.
+
+- `attach` sube `{"files":[{"name":…,"content":<base64>}]}` por `Invoke-MantisHttp`, como el
+  resto. Misma firma (`-Id`, `-Files a,b`) y misma salida (`success`, `id`, `attached`, `count`).
+- **Verificación real**: lee la issue antes y después del POST, y `attached` son los ficheros que
+  aparecen entre los adjuntos **nuevos**. Comparar solo por nombre daría por subido un
+  `fichero.sql` que la issue ya tuviera. Si falta alguno: `success:false` y `missing`.
+- **Límite**: 5 MB por llamada (`-MaxAttachBytes`), comprobado antes de la red, con el tamaño de
+  cada fichero en el error en vez de un 400 opaco.
+
+**`download`.** Escribía el cuerpo de la respuesta, como texto, en el fichero de destino. La API
+REST de MantisBT devuelve ese fichero en base64 dentro de un JSON, así que el `.sql` descargado era
+un JSON (y un binario, además, se corrompía al leerlo como texto). Ahora decodifica
+`files[].content` y escribe los bytes; si la respuesta no es ese JSON, escribe los bytes recibidos
+sin tocarlos. Devuelve también `bytes` y `decoded`. No se ha podido verificar contra la instancia.
+
+Ficheros: `hooks/mantis-cli.ps1`, `hooks/lib-mantis.ps1` (`Get-MantisAttachPlan`,
+`New-MantisAttachBody`, `Compare-MantisAttachments`, `ConvertFrom-MantisDownload`),
+`references/mantis.md`, `skills/rs-mantis/SKILL.md`.
+
+Tests (`tests/Mantis.Tests.ps1`): funciones puras (límite, base64, adjuntos nuevos frente a
+existentes, decodificación) y, de extremo a extremo, contra un Mantis falso
+(`tests/fixtures/fake_mantis.py`) que responde 200 con cuerpo vacío y exige el token sin `Bearer`:
+subida completa, fichero que no aparece, nombre duplicado, 400 sin filtrar el token, límite y las
+dos formas de `download`.
+
 ## 3.31.1 — 2026-12-01
 
 ### `batch-build.ps1` compilaba con `dotnet build` y, si fallaba, desplegaba los binarios anteriores

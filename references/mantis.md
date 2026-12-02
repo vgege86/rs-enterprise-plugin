@@ -121,8 +121,8 @@ Header de autenticación: `Authorization: <token>` — token **crudo**, **sin** 
 | `assign -Id <n> -Handler <id>` | `PATCH /issues/{id}` body `{"handler":{"id":<id>}}` | fija el handler de una issue existente (pausa+retry) |
 | `me` | `GET /users/me` | usuario del token (`{id,name,real_name}`) |
 | `comment -Id <n> -Text <s>` | `POST /issues/{id}/notes` body `{"text":"<s>"}` | añadir nota |
-| `attach -Id <n> -Files a,b` | `POST /issues/{id}/files` (multipart, campo `files[]`) | adjuntar ficheros |
-| `download -Id <n> -FileId <f> -Out <ruta>` | `GET /issues/{id}/files/{f}` | descargar un adjunto |
+| `attach -Id <n> -Files a,b [-MaxAttachBytes <n>]` | `GET /issues/{id}` + `POST /issues/{id}/files` body `{"files":[{"name":"<f>","content":"<base64>"}]}` + `GET /issues/{id}` | adjuntar ficheros (JSON con base64, verificado leyendo la issue; ver nota) |
+| `download -Id <n> -FileId <f> -Out <ruta>` | `GET /issues/{id}/files/{f}` | descargar un adjunto (decodifica el `files[].content` en base64; ver nota) |
 
 Notas de contrato:
 - `list` **proyecta** cada issue a `{ id, summary, status }` (lo único que la skill usa para elegir
@@ -138,8 +138,23 @@ Notas de contrato:
   token** (`-Handler <me.id>`), también en el submodo *crear-suelto* que no avanza estado.
 - `assign` fija el handler de una issue existente en una sola llamada; es el primitivo reutilizable
   que usan tanto el follow-up de `create` como cualquier reasignación puntual.
-- `attach` reutiliza el multipart de `jira-attach.ps1` (`ByteArrayContent` +
-  `MultipartFormDataContent`), un `HttpClient` propio (no pasa por `Invoke-MantisHttp`).
+- `attach` (desde 3.31.2) sube **JSON** con cada fichero en base64 (`files[].name` +
+  `files[].content`), por `Invoke-MantisHttp` como el resto.
+  - ⛔ **El multipart con el campo `files[]` está descartado.** En una instalación de cliente
+    devolvía siempre `HTTP 400 "Files not provided"` (`code 29`), con uno o con varios ficheros.
+    Tampoco lo arregla entrecomillar a mano `name`/`filename` del `Content-Disposition`, que es
+    el fallo clásico de .NET frente a PHP: se probó y el error es idéntico.
+  - **La respuesta es 200 con el cuerpo VACÍO**: no confirma nada. Por eso el hook lee
+    `GET /issues/{id}` antes y después, y `attached` son los ficheros enviados que aparecen entre
+    los adjuntos **nuevos** (id que no estaba antes), comparando por nombre. Solo por nombre, un
+    `fichero.sql` que la issue ya tuviera daría por subido uno que no ha entrado.
+  - Si alguno no aparece: `success:false`, `attached` con los que sí y `missing` con los que no.
+  - Límite: 5 MB de ficheros por llamada en total (unos 6,7 MB en base64), ajustable con
+    `-MaxAttachBytes`. Se comprueba antes de tocar la red y el error da el tamaño de cada fichero.
+- `download` (desde 3.31.2): la respuesta trae el fichero en base64 dentro de un JSON
+  (`files[].content`); el hook lo decodifica y escribe los bytes. Si la respuesta no tiene esa
+  forma, escribe los bytes recibidos tal cual. Devuelve `{ success, id, file, bytes, decoded }`.
+  Hasta la 3.31.1 escribía el JSON de la respuesta, como texto, en el fichero de destino.
 - `advance` devuelve `{ success, id, from, applied, to }` (o `note: "ya en el estado destino"` si no
   hay nada que recorrer). Ver detalle del protocolo en la sección siguiente.
 - `me` devuelve `{ success, id, name, real_name }` — no requiere `-Id` ni ningún otro argumento.
