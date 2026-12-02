@@ -307,3 +307,168 @@ Describe "mantis-cli advance fallo de red" {
         $out.error   | Should -Not -Match ([regex]::Escape($script:dummyToken))
     }
 }
+
+# ---------------------------------------------------------------------------------------------
+# attach / download (3.31.2). En una instalacion de cliente `attach` daba siempre HTTP 400 "Files
+# not provided" con el multipart files[]; la via JSON + base64 funciona y responde 200 con el
+# cuerpo VACIO, asi que el exito se comprueba leyendo la issue. Y `download` escribia el JSON de
+# la respuesta en lugar del fichero.
+# ---------------------------------------------------------------------------------------------
+Describe "lib-mantis adjuntos (funciones puras)" {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot "../hooks/lib-mantis.ps1")
+        $script:dir = Join-Path $TestDrive "adj"
+        New-Item -ItemType Directory -Path $script:dir -Force | Out-Null
+        $script:a = Join-Path $script:dir "a.sql"; [IO.File]::WriteAllBytes($script:a, [byte[]](1..100))
+        $script:b = Join-Path $script:dir "b.sql"; [IO.File]::WriteAllBytes($script:b, [byte[]](0..255))
+    }
+
+    It "el plan suma los tamanos y acepta ',' y ';'" {
+        $p = Get-MantisAttachPlan -Files "$($script:a);$($script:b)" -MaxBytes 1000
+        $p.ok    | Should -BeTrue
+        $p.total | Should -Be 356
+        @($p.files | ForEach-Object { $_.name }) | Should -Be @("a.sql", "b.sql")
+    }
+
+    It "pasar el limite es un error que da el tamano de cada fichero" {
+        $p = Get-MantisAttachPlan -Files "$($script:a),$($script:b)" -MaxBytes 300
+        $p.ok    | Should -BeFalse
+        $p.error | Should -Match "356 bytes"
+        $p.error | Should -Match "b\.sql \(256 bytes\)"
+    }
+
+    It "un fichero que no existe o una lista vacia son error" {
+        (Get-MantisAttachPlan -Files (Join-Path $script:dir "no.sql") -MaxBytes 1000).ok | Should -BeFalse
+        (Get-MantisAttachPlan -Files " , " -MaxBytes 1000).ok | Should -BeFalse
+    }
+
+    It "el cuerpo JSON lleva nombre y contenido en base64 que recupera los bytes" {
+        $p = Get-MantisAttachPlan -Files $script:b -MaxBytes 1000
+        $j = (New-MantisAttachBody $p.files) | ConvertFrom-Json
+        @($j.files).Count     | Should -Be 1
+        $j.files[0].name      | Should -Be "b.sql"
+        [Convert]::FromBase64String($j.files[0].content) | Should -Be ([byte[]](0..255))
+    }
+
+    It "solo cuentan los adjuntos NUEVOS: un dup.sql que ya estaba no da la subida por buena" {
+        $antes   = @([pscustomobject]@{ id = 100; filename = "dup.sql" })
+        $despues = @([pscustomobject]@{ id = 100; filename = "dup.sql" })
+        $c = Compare-MantisAttachments -Sent @("dup.sql") -Before $antes -After $despues
+        @($c.attached).Count | Should -Be 0
+        @($c.missing)        | Should -Be @("dup.sql")
+    }
+
+    It "confirma los que aparecen y nombra los que faltan" {
+        $despues = @([pscustomobject]@{ id = 7; filename = "a.sql" })
+        $c = Compare-MantisAttachments -Sent @("a.sql", "b.sql") -Before @() -After $despues
+        @($c.attached) | Should -Be @("a.sql")
+        @($c.missing)  | Should -Be @("b.sql")
+    }
+
+    It "download: el JSON de Mantis se decodifica; lo que no es JSON se devuelve tal cual" {
+        $json = '{"files":[{"id":9,"filename":"bin.dat","content":"' + [Convert]::ToBase64String([byte[]](0..255)) + '"}]}'
+        $d = ConvertFrom-MantisDownload -Bytes ([Text.Encoding]::UTF8.GetBytes($json))
+        $d.decoded  | Should -BeTrue
+        $d.filename | Should -Be "bin.dat"
+        $d.bytes    | Should -Be ([byte[]](0..255))
+
+        $crudo = ConvertFrom-MantisDownload -Bytes ([byte[]](0..255))
+        $crudo.decoded | Should -BeFalse
+        $crudo.bytes   | Should -Be ([byte[]](0..255))
+    }
+}
+
+Describe "mantis-cli attach/download contra un Mantis falso" {
+    <#
+        tests/fixtures/fake_mantis.py imita los cuatro endpoints (GET issue, POST files con 200 y
+        cuerpo vacio, GET file en JSON y en crudo) y exige el token sin "Bearer". Necesita python.
+        ⛔ La condicion de -Skip va escrita en cada It: Pester 5 la evalua al descubrir los tests.
+    #>
+    BeforeAll {
+        $script:cli   = Join-Path $PSScriptRoot "../hooks/mantis-cli.ps1"
+        $script:token = "TOKEN-PRUEBA-ATTACH"
+        $py = @('python', 'python3') | Where-Object { Get-Command $_ -CommandType Application -ErrorAction SilentlyContinue } | Select-Object -First 1
+        $script:servidor = $null
+        if ($py) {
+            $puerto = Join-Path $TestDrive "puerto.txt"
+            $script:servidor = Start-Process -FilePath $py -PassThru -NoNewWindow `
+                -ArgumentList @((Join-Path $PSScriptRoot "fixtures/fake_mantis.py"), $puerto, $script:token)
+            $limite = (Get-Date).AddSeconds(15)
+            while (-not (Test-Path $puerto) -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 100 }
+            Start-Sleep -Milliseconds 200
+            $script:creds = Join-Path $TestDrive "creds.json"
+            @{ baseUrl = "http://127.0.0.1:$(Get-Content $puerto)"; token = $script:token } | ConvertTo-Json |
+                Set-Content -Path $script:creds -Encoding UTF8
+        }
+        $script:dir = Join-Path $TestDrive "subir"
+        New-Item -ItemType Directory -Path $script:dir -Force | Out-Null
+        $script:f1 = Join-Path $script:dir "uno.sql"; Set-Content -LiteralPath $script:f1 -Value "select 1 from dual;"
+        $script:f2 = Join-Path $script:dir "dos.sql"; Set-Content -LiteralPath $script:f2 -Value "select 2 from dual;"
+        $script:dup = Join-Path $script:dir "dup.sql"; Set-Content -LiteralPath $script:dup -Value "x"
+
+        function Invoke-RsMantis {
+            <#
+            .SYNOPSIS
+                Ejecuta mantis-cli con las credenciales del Mantis falso.
+            .PARAMETER Argumentos
+                Parametros con nombre del cli (sin -CredPath).
+            .OUTPUTS
+                @{ json; code }
+            #>
+            param([hashtable]$Argumentos)
+            $salida = & $script:cli @Argumentos -CredPath $script:creds
+            return @{ json = (($salida -join "`n") | ConvertFrom-Json); code = $LASTEXITCODE }
+        }
+    }
+    AfterAll { if ($script:servidor -and -not $script:servidor.HasExited) { Stop-Process -Id $script:servidor.Id -Force } }
+
+    It "sube los dos ficheros y attached sale de la issue, no de lo enviado" -Skip:(-not (Get-Command python, python3 -CommandType Application -ErrorAction SilentlyContinue)) {
+        $r = Invoke-RsMantis @{ Command = "attach"; Id = 1; Files = "$($script:f1),$($script:f2)" }
+        $r.json.success          | Should -BeTrue
+        $r.json.count            | Should -Be 2
+        @($r.json.attached)      | Should -Be @("uno.sql", "dos.sql")
+    }
+
+    It "si un fichero no aparece tras el 200, success:false y lo nombra en missing" -Skip:(-not (Get-Command python, python3 -CommandType Application -ErrorAction SilentlyContinue)) {
+        $r = Invoke-RsMantis @{ Command = "attach"; Id = 2; Files = "$($script:f1),$($script:f2)" }
+        $r.code             | Should -Be 1
+        $r.json.success     | Should -BeFalse
+        @($r.json.attached) | Should -Be @("uno.sql")
+        @($r.json.missing)  | Should -Be @("dos.sql")
+    }
+
+    It "un adjunto con el mismo nombre que ya estaba no hace pasar por buena una subida que no entro" -Skip:(-not (Get-Command python, python3 -CommandType Application -ErrorAction SilentlyContinue)) {
+        $r = Invoke-RsMantis @{ Command = "attach"; Id = 4; Files = $script:dup }
+        $r.json.success    | Should -BeFalse
+        @($r.json.missing) | Should -Be @("dup.sql")
+    }
+
+    It "un 400 del servidor sale como error, sin el token" -Skip:(-not (Get-Command python, python3 -CommandType Application -ErrorAction SilentlyContinue)) {
+        $r = Invoke-RsMantis @{ Command = "attach"; Id = 3; Files = $script:f1 }
+        $r.json.success | Should -BeFalse
+        $r.json.error   | Should -Match "HTTP 400"
+        $r.json.error   | Should -Not -Match ([regex]::Escape($script:token))
+    }
+
+    It "el limite de tamano para la llamada antes de tocar la red" -Skip:(-not (Get-Command python, python3 -CommandType Application -ErrorAction SilentlyContinue)) {
+        $r = Invoke-RsMantis @{ Command = "attach"; Id = 1; Files = $script:f1; MaxAttachBytes = 5 }
+        $r.json.success | Should -BeFalse
+        $r.json.error   | Should -Match "maximo por llamada es 5"
+    }
+
+    It "download decodifica el base64 del JSON y escribe los bytes del fichero" -Skip:(-not (Get-Command python, python3 -CommandType Application -ErrorAction SilentlyContinue)) {
+        $out = Join-Path $script:dir "bajado.dat"
+        $r = Invoke-RsMantis @{ Command = "download"; Id = 5; FileId = 9; Out = $out }
+        $r.json.success | Should -BeTrue
+        $r.json.decoded | Should -BeTrue
+        [IO.File]::ReadAllBytes($out) | Should -Be ([byte[]](0..255))
+    }
+
+    It "download de una respuesta en crudo escribe los bytes sin estropearlos" -Skip:(-not (Get-Command python, python3 -CommandType Application -ErrorAction SilentlyContinue)) {
+        $out = Join-Path $script:dir "crudo.dat"
+        $r = Invoke-RsMantis @{ Command = "download"; Id = 6; FileId = 9; Out = $out }
+        $r.json.success | Should -BeTrue
+        $r.json.decoded | Should -BeFalse
+        [IO.File]::ReadAllBytes($out) | Should -Be ([byte[]](0..255))
+    }
+}

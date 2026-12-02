@@ -170,8 +170,10 @@ la issue es ambigua → **preguntar al usuario**, no explorar el repositorio.
      issue que no llegó a "En Validación".
    - **SQL** → solo **una vez confirmado** el paso anterior: buscar `.sql` generados en la tarea en
      `C:\AIS\<proyecto-lowercase>\scripts\` (`proyecto` = carpeta anterior a `trunk\`). Si hay →
-     ⛔ confirmar → `attach -Id <n> -Files <a,b>`. Si el hook falla por credenciales, avisar cómo
-     crearlas (`references/mantis.md`) y seguir sin adjuntar.
+     ⛔ confirmar → `attach -Id <n> -Files <a,b>`. `attached` son los ficheros que el hook ha
+     **visto** en la issue tras subirlos; si `success:false` trae `missing`, decir cuáles no
+     entraron (no darlos por adjuntados). Si el hook falla por credenciales, avisar cómo crearlas
+     (`references/mantis.md`) y seguir sin adjuntar.
    - **Trazabilidad** → ⚠️ **primer uso vivo de `rs-workspace` en toda la skill** →
      `mcp__plugin_rs-enterprise-agent_rs-workspace__log_execution(workspace, solution,
      task="Mantis #<id>: <resumen>", status, agents)`, con el id de Mantis, para enlazar

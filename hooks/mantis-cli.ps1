@@ -20,6 +20,7 @@ param(
     [string]$Files,
     [int]$FileId,
     [string]$Out,
+    [long]$MaxAttachBytes = 5MB,
     [string]$CredPath = (Join-Path $env:USERPROFILE ".claude\rs-mantis-credentials.json")
 )
 
@@ -31,8 +32,10 @@ function Emit($obj)   { $obj | ConvertTo-Json -Depth 12 -Compress; }
 function Fail($msg)   { Emit @{ success = $false; error = "$msg" }; exit 1 }
 
 # Ejecutor HTTP (toca red; cubierto en verificación con token real, no en Pester).
+# -AsBytes: devuelve tambien el cuerpo en bytes (download: un adjunto binario no sobrevive a
+# ReadAsStringAsync).
 function Invoke-MantisHttp {
-    param($Req, [string]$Token)
+    param($Req, [string]$Token, [switch]$AsBytes)
     Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue
     $client = New-Object System.Net.Http.HttpClient
     try {
@@ -42,6 +45,11 @@ function Invoke-MantisHttp {
             $msg.Content = New-Object System.Net.Http.StringContent($Req.Body, [Text.Encoding]::UTF8, "application/json")
         }
         $resp = $client.SendAsync($msg).GetAwaiter().GetResult()
+        if ($AsBytes) {
+            $bytes = $resp.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+            return @{ ok = $resp.IsSuccessStatusCode; status = [int]$resp.StatusCode; bytes = $bytes
+                      body = [Text.Encoding]::UTF8.GetString($bytes) }
+        }
         $body = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
         return @{ ok = $resp.IsSuccessStatusCode; status = [int]$resp.StatusCode; body = $body }
     } catch {
@@ -94,10 +102,9 @@ switch ($Command.ToLower()) {
     "attach" {
         if (-not $Id)    { Fail "Falta -Id." }
         if (-not $Files) { Fail "Falta -Files." }
-        foreach ($f in ($Files -split ',')) {
-            $p = $f.Trim(); if (-not $p) { continue }
-            if (-not (Test-Path $p)) { Fail "Fichero no encontrado: $p" }
-        }
+        # Existencia y tamano total ANTES de la red: un exceso daba un 400 opaco del servidor.
+        $attachPlan = Get-MantisAttachPlan -Files $Files -MaxBytes $MaxAttachBytes
+        if (-not $attachPlan.ok) { Fail $attachPlan.error }
     }
     "download" {
         if (-not $Id)     { Fail "Falta -Id." }
@@ -183,35 +190,39 @@ switch ($Command.ToLower()) {
         Emit @{ success = $true; id = $Id }
     }
     "attach" {
-        Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue
-        $client = New-Object System.Net.Http.HttpClient
-        try {
-            $client.DefaultRequestHeaders.Add("Authorization", $cred.token)
-            $content = New-Object System.Net.Http.MultipartFormDataContent
-            foreach ($f in ($Files -split ',')) {
-                $p = $f.Trim(); if (-not $p) { continue }
-                $path  = (Resolve-Path $p).Path
-                $bytes = [IO.File]::ReadAllBytes($path)
-                $part  = New-Object System.Net.Http.ByteArrayContent(,$bytes)
-                $part.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream")
-                $content.Add($part, "files[]", (Split-Path $path -Leaf))
-            }
-            $url  = "$($cred.baseUrl)/api/rest/index.php/issues/$Id/files"
-            $resp = $client.PostAsync($url, $content).GetAwaiter().GetResult()
-            $body = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-            if (-not $resp.IsSuccessStatusCode) { Fail (Protect-MantisToken "HTTP $([int]$resp.StatusCode). $body" $cred.token) }
-            $attached = @()
-            foreach ($f in ($Files -split ',')) { $p = $f.Trim(); if ($p) { $attached += (Split-Path $p -Leaf) } }
-            Emit @{ success = $true; id = $Id; attached = $attached; count = $attached.Count }
-        } catch {
-            Fail (Protect-MantisToken "Error al adjuntar: $($_.Exception.Message)" $cred.token)
-        } finally { if ($content) { $content.Dispose() }; $client.Dispose() }
+        # JSON + base64 (lib-mantis.ps1). La respuesta es 200 con cuerpo VACIO: no confirma nada,
+        # asi que se compara la issue antes y despues y solo cuentan los adjuntos NUEVOS.
+        $antes = Get-Json (New-MantisRequest $cred.baseUrl "GET" "/issues/$Id")
+        $adjuntosAntes = @($antes.issues[0].attachments)
+
+        $req = @{ Method = "POST"; Url = "$($cred.baseUrl)/api/rest/index.php/issues/$Id/files"
+                  Body = (New-MantisAttachBody $attachPlan.files) }
+        $r = Invoke-MantisHttp $req $cred.token
+        if (-not $r.ok) { Fail (Protect-MantisToken "HTTP $($r.status). $($r.body)" $cred.token) }
+
+        $v = Invoke-MantisHttp (New-MantisRequest $cred.baseUrl "GET" "/issues/$Id") $cred.token
+        if (-not $v.ok) {
+            Fail (Protect-MantisToken "subida enviada (HTTP $($r.status)) pero no se pudo comprobar la issue (HTTP $($v.status)): revisar los adjuntos a mano. $($v.body)" $cred.token)
+        }
+        $despues = $v.body | ConvertFrom-Json
+        $enviados = @($attachPlan.files | ForEach-Object { $_.name })
+        $cmp = Compare-MantisAttachments -Sent $enviados -Before $adjuntosAntes -After @($despues.issues[0].attachments)
+        if ($cmp.missing.Count -gt 0) {
+            Emit @{ success = $false; id = $Id; attached = @($cmp.attached); count = $cmp.attached.Count
+                    missing = @($cmp.missing)
+                    error = "Mantis respondio HTTP $($r.status) pero estos ficheros no aparecen en la issue: $($cmp.missing -join ', ')" }
+            exit 1
+        }
+        Emit @{ success = $true; id = $Id; attached = @($cmp.attached); count = $cmp.attached.Count }
     }
     "download" {
-        $r = Invoke-MantisHttp (New-MantisRequest $cred.baseUrl "GET" "/issues/$Id/files/$FileId") $cred.token
+        $r = Invoke-MantisHttp (New-MantisRequest $cred.baseUrl "GET" "/issues/$Id/files/$FileId") $cred.token -AsBytes
         if (-not $r.ok) { Fail (Protect-MantisToken "HTTP $($r.status). $($r.body)" $cred.token) }
-        [IO.File]::WriteAllText($Out, $r.body)
-        Emit @{ success = $true; id = $Id; file = $Out }
+        # El JSON de Mantis trae el fichero en base64 (files[].content); antes se escribia el JSON.
+        $d = ConvertFrom-MantisDownload -Bytes $r.bytes
+        $destino = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
+        [IO.File]::WriteAllBytes($destino, $d.bytes)
+        Emit @{ success = $true; id = $Id; file = $destino; bytes = $d.bytes.Length; decoded = $d.decoded }
     }
     "advance" {
         $cur = (Get-Json (New-MantisRequest $cred.baseUrl "GET" "/issues/$Id")).issues[0].status.name
