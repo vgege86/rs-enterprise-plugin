@@ -134,10 +134,16 @@ $esperados = @(Get-ChildItem -LiteralPath $exePath -File -Recurse | ForEach-Obje
 # Borrar SOLO los ficheros que se van a copiar (no limpiar destino completo)
 foreach ($e in $esperados) {
     $dst = Join-Path $aisPath $e.rel
-    if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Force -ErrorAction Continue }
+    if (Test-Path -LiteralPath $dst) {
+        try { Remove-Item -LiteralPath $dst -Force -ErrorAction Stop }
+        catch { Write-Host "ERROR: no se pudo borrar $dst antes de copiar: $($_.Exception.Message)" }
+    }
 }
 
-Copy-Item (Join-Path $exePath "*") $aisPath -Recurse -Force -ErrorAction Continue
+# try/catch: segun la plataforma, un acceso denegado en Copy-Item corta el script aunque se le pida
+# Continue, y entonces no se llegaria a la verificacion. El error se informa y decide el hash.
+try { Copy-Item (Join-Path $exePath "*") $aisPath -Recurse -Force -ErrorAction Stop }
+catch { Write-Host "ERROR: la copia a $aisPath fallo: $($_.Exception.Message)" }
 
 # El codigo de salida de Copy-Item no lo dice todo: se compara cada fichero por hash.
 $fallos = @()
