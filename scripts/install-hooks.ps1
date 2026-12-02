@@ -18,6 +18,17 @@ param(
     [switch]$Force
 )
 
+# ⛔ RETIRADO (3.32.0). install-hooks.ps1 copiaba el plugin a ~\.claude\rs-skill-full (instalacion anterior al plugin, obsoleta desde la 2.11.0). Esas copias tienen prioridad sobre el plugin instalado y NO se
+# actualizan con el marketplace: en una instalacion de cliente seguian escribiendo el
+# executions\history.json comun meses despues de que el plugin dejara de hacerlo, con conflictos de
+# SVN para todo el equipo. El plugin se instala y actualiza desde el marketplace; /rs-env detecta
+# las copias que queden.
+Write-Host "[RETIRADO] install-hooks.ps1 copiaba el plugin a ~\.claude\rs-skill-full (instalacion anterior al plugin, obsoleta desde la 2.11.0)."
+Write-Host "  Esas copias no se actualizan con el marketplace y acaban corriendo versiones viejas."
+Write-Host "  Instalar o actualizar: /plugin marketplace update y /plugin install rs-enterprise-agent@rs-enterprise-agent"
+Write-Host "  Comprobar copias que queden: /rs-env (comprobaciones 'Coherencia instalacion' y 'Copia del plugin en el workspace')."
+exit 1
+
 if (-not $Force) {
     Write-Host "⛔ install-hooks.ps1 esta OBSOLETO desde v2.11.0." -ForegroundColor Red
     Write-Host "   Crea copias en ~/.claude que sombrean al plugin y rompen el Gate A del pipeline."

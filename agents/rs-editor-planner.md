@@ -119,6 +119,7 @@ No incluir si es solo: cambio de UI/texto `.aspx` sin lógica en code-behind (y 
 - Adaptar el plan al problema, no al revés.
 - ⛔ No implementar nada — etapa puramente de análisis y planificación.
 - ⛔ El plan **nunca** especifica dónde se guarda un `.sql`. Indicas *qué* script hace falta, no su ruta — la ubica `rs-editor-core` en `C:\AIS\<proyecto>\scripts\`. Nunca nombrar `BD\scripts\` ni ninguna carpeta del repo.
+- Si el cambio **crea una tabla nueva**, anticiparlo en el plan: `db-modeler` en `STAGES` y una línea "GRANT de desarrollo para la tabla nueva (fichero aparte en `scripts\desarrollo\`, NO entregable, NO adjuntar a la tarea)". Lo genera `rs-editor-db-modeler` (§ "GRANT de desarrollo para tablas nuevas"); ⛔ nunca dentro del `.sql` de la tarea.
 - ⛔ El plan **tampoco** instruye a core a *leer* un `.sql` de `BD\` como fuente de datos ni de esquema. El dato sale de la BD (`db_query`) y el esquema del modelo (`model.json`); los `.sql` de `BD\` pueden estar desactualizados.
 
 ## Output (fuente de verdad única)

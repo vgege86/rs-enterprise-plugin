@@ -94,10 +94,39 @@ Solución:
 
 ---
 
+## executions\history.json sigue cambiando y da conflictos de SVN
+
+Desde la 3.27.0 el historial va en `executions\history\<desarrollador>.json` y el `history.json`
+común solo se lee. Si sigue cambiando, lo escribe **una copia antigua del plugin**:
+
+- Una copia **dentro del workspace** (`.claude\rs-skill-full`, agentes/comandos `rs-*` en
+  `.claude\`, `.mcp.json` con `rs-workspace`), de `scripts\install-to-project.ps1`. Tiene prioridad
+  sobre el plugin instalado, no se actualiza nunca y, si está versionada, la usa todo el equipo.
+- Una copia en el perfil (`~\.claude\rs-skill-full`), de `scripts\install-hooks.ps1`.
+- Un compañero que no ha actualizado: basta con uno para que haya conflictos.
+
+---
+
+Solución:
+
+- `/rs-env` → comprobaciones "Copia del plugin en el workspace", "Coherencia instalación" e
+  "Historial compartido". Si dice que `history.json` está **modificado en este equipo**, la copia
+  antigua está en este equipo.
+- `svn log -l 10 executions/history.json` dice quién lo sigue modificando.
+- Quitar las copias (en el workspace: `svn delete` y borrar del disco) y que todos actualicen
+  (`/plugin marketplace update` + reiniciar Claude Code).
+- Cuando todos estén en 3.27.0 o posterior, **una** persona:
+  `svn delete --keep-local executions/history.json` y
+  `svn propset svn:ignore "history.json" executions` (añadiendo `dashboard.html` y `rs-help.html`,
+  que también se regeneran y dan conflicto).
+
+---
+
 ## Tabla nueva no aparece en ALL_TABLES/ALL_OBJECTS (Oracle)
 
 Causas:
 
+- **falta el GRANT al usuario de consulta**: `db_query` da ORA-00942 sobre una tabla que SÍ existe. Para tablas nuevas, `rs-editor-db-modeler` genera `C:\AIS\<proyecto>\scripts\desarrollo\<AAAAMMDD>_grants_desarrollo.sql` (ejecutarlo como el owner del esquema; ⛔ NO adjuntarlo a la tarea)
 - dictionary cache de la sesión/pool no refrescado tras un CREATE TABLE reciente
 - ALL_TABLES/ALL_OBJECTS/ALL_TAB_COLUMNS quedan desactualizadas mientras la sesión persiste, aunque la tabla ya sea consultable
 

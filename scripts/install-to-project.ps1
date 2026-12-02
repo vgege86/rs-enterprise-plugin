@@ -12,6 +12,17 @@ param(
     [switch]$Quiet
 )
 
+# ⛔ RETIRADO (3.32.0). install-to-project.ps1 copiaba el plugin DENTRO del proyecto (.claude\rs-skill-full, agentes, comandos y .mcp.json). Esas copias tienen prioridad sobre el plugin instalado y NO se
+# actualizan con el marketplace: en una instalacion de cliente seguian escribiendo el
+# executions\history.json comun meses despues de que el plugin dejara de hacerlo, con conflictos de
+# SVN para todo el equipo. El plugin se instala y actualiza desde el marketplace; /rs-env detecta
+# las copias que queden.
+Write-Host "[RETIRADO] install-to-project.ps1 copiaba el plugin DENTRO del proyecto (.claude\rs-skill-full, agentes, comandos y .mcp.json)."
+Write-Host "  Esas copias no se actualizan con el marketplace y acaban corriendo versiones viejas."
+Write-Host "  Instalar o actualizar: /plugin marketplace update y /plugin install rs-enterprise-agent@rs-enterprise-agent"
+Write-Host "  Comprobar copias que queden: /rs-env (comprobaciones 'Coherencia instalacion' y 'Copia del plugin en el workspace')."
+exit 1
+
 if (!(Test-Path $ProjectPath)) { Write-Host "[ERROR] ProjectPath no existe: $ProjectPath"; exit 1 }
 $ProjectPath = (Resolve-Path $ProjectPath).Path
 

@@ -49,20 +49,24 @@ BeforeAll {
         <#
         .SYNOPSIS
             Ejecutable que hace de MSBuild: apunta sus argumentos en un fichero y sale con 1 si
-            le piden Release.
+            le piden la configuracion indicada.
+        .PARAMETER FallaEn
+            Configuracion en la que falla ('Release' por defecto; vacio = nunca falla).
         .OUTPUTS
             @{ exe = ruta del ejecutable; log = fichero con una linea por invocacion }
         #>
+        param([string]$FallaEn = "Release")
+        $patron = if ($FallaEn) { $FallaEn } else { "NUNCA-FALLA-XYZ" }
         $dir = Join-Path $TestDrive ("msb_" + [Guid]::NewGuid().ToString("N"))
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
         $log = Join-Path $dir "llamadas.txt"
         if ($IsLinux -or $IsMacOS) {
             $exe = Join-Path $dir "msbuild"
-            [IO.File]::WriteAllText($exe, "#!/bin/sh`necho `"`$*`" >> '$log'`ncase `"`$*`" in *Release*) exit 1;; esac`nexit 0`n")
+            [IO.File]::WriteAllText($exe, "#!/bin/sh`necho `"`$*`" >> '$log'`ncase `"`$*`" in *$patron*) exit 1;; esac`nexit 0`n")
             & chmod +x $exe
         } else {
             $exe = Join-Path $dir "msbuild.cmd"
-            [IO.File]::WriteAllText($exe, "@echo %* >> `"$log`"`r`n@echo %* | findstr /C:Release >nul && exit /b 1`r`n@exit /b 0`r`n")
+            [IO.File]::WriteAllText($exe, "@echo %* >> `"$log`"`r`n@echo %* | findstr /C:$patron >nul && exit /b 1`r`n@exit /b 0`r`n")
         }
         return @{ exe = $exe; log = $log }
     }
@@ -76,14 +80,16 @@ BeforeAll {
         .PARAMETER MsBuild
             Valor de RS_MSBUILD; vacio = sin override.
         #>
-        param([string]$Ws, [string]$MsBuild = "")
-        $antes = $env:RS_MSBUILD
+        param([string]$Ws, [string]$MsBuild = "", [string]$AisRoot = "", [switch]$LimpiarTemp)
+        $antes = @{ m = $env:RS_MSBUILD; a = $env:RS_AIS_ROOT }
         try {
-            $env:RS_MSBUILD = $MsBuild
-            $salida = & $script:hook -solution "RSProcTest" -workspace $Ws *>&1 | Out-String
+            $env:RS_MSBUILD  = $MsBuild
+            $env:RS_AIS_ROOT = $AisRoot
+            $global:LASTEXITCODE = 0
+            $salida = & $script:hook -solution "RSProcTest" -workspace $Ws -LimpiarTemp:$LimpiarTemp *>&1 | Out-String
             $codigo = $LASTEXITCODE
         }
-        finally { $env:RS_MSBUILD = $antes }
+        finally { $env:RS_MSBUILD = $antes.m; $env:RS_AIS_ROOT = $antes.a }
         return @{ salida = $salida; codigo = $codigo }
     }
 }
@@ -128,5 +134,63 @@ Describe "batch-build.ps1" {
         $llamadas[0] | Should -Match "-restore"
         $llamadas[0] | Should -Match "Configuration=Debug"
         $llamadas[1] | Should -Match "Configuration=Release"
+    }
+
+    It "con la compilacion bien, copia a AIS y verifica cada fichero por hash" {
+        $ws  = New-RsWsBatch
+        $msb = New-RsMsBuildFalso -FallaEn ""
+        $ais = Join-Path $TestDrive ("ais_" + [Guid]::NewGuid().ToString("N"))
+        $r = Invoke-RsBatchBuild -Ws $ws -MsBuild $msb.exe -AisRoot $ais
+
+        $r.codigo | Should -Be 0
+        $r.salida | Should -Match "verificados por hash"
+        $proyecto = Split-Path (Split-Path $ws -Parent) -Leaf
+        $copia = Join-Path (Join-Path (Join-Path (Join-Path $ais $proyecto) "Procesos") "Exes") "RSProcTest.exe"
+        Get-Content -LiteralPath $copia | Should -Be "binario viejo"
+    }
+
+    It "si la copia falla (destino sin permiso de escritura) sale con error, no con un OK" -Skip:(-not ($IsLinux -or $IsMacOS)) {
+        # El falso OK real: compilaba bien, no podia copiar y terminaba en verde.
+        $ws  = New-RsWsBatch
+        $msb = New-RsMsBuildFalso -FallaEn ""
+        $ais = Join-Path $TestDrive ("ais_" + [Guid]::NewGuid().ToString("N"))
+        $proyecto = Split-Path (Split-Path $ws -Parent) -Leaf
+        $exes = Join-Path (Join-Path (Join-Path $ais $proyecto) "Procesos") "Exes"
+        New-Item -ItemType Directory -Path $exes -Force | Out-Null
+        & chmod 555 $exes
+        try {
+            $r = Invoke-RsBatchBuild -Ws $ws -MsBuild $msb.exe -AisRoot $ais
+            $r.codigo | Should -Not -Be 0
+            $r.salida | Should -Match "NO COPIADO"
+            $r.salida | Should -Match "el despliegue NO es valido"
+            $r.salida | Should -Not -Match "verificados por hash"
+        } finally { & chmod 755 $exes }
+    }
+
+    It "avisa de %TEMP% por encima del umbral sin borrar nada; con -LimpiarTemp borra lo viejo menos 'claude'" {
+        $temp = Join-Path $TestDrive ("temp_" + [Guid]::NewGuid().ToString("N"))
+        New-Item -ItemType Directory -Path (Join-Path $temp "claude") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $temp "viejo.tmp") -Value ("x" * 2000)
+        Set-Content -LiteralPath (Join-Path $temp "reciente.tmp") -Value "y"
+        $hace10 = (Get-Date).AddDays(-10)
+        (Get-Item -LiteralPath (Join-Path $temp "viejo.tmp")).LastWriteTime = $hace10
+        (Get-Item -LiteralPath (Join-Path $temp "claude")).LastWriteTime = $hace10
+
+        $antes = @{ t = $env:TEMP; u = $env:RS_TEMP_MAX_GB }
+        try {
+            $env:TEMP = $temp
+            $env:RS_TEMP_MAX_GB = "0.000000001"
+            $ws = New-RsWsBatch
+            $r = Invoke-RsBatchBuild -Ws $ws -MsBuild (New-RsMsBuildFalso).exe
+            $r.salida | Should -Match "AVISO: .* ocupa"
+            $r.salida | Should -Match "relanzar con -LimpiarTemp"
+            Test-Path -LiteralPath (Join-Path $temp "viejo.tmp") | Should -BeTrue
+
+            $r = Invoke-RsBatchBuild -Ws $ws -MsBuild (New-RsMsBuildFalso).exe -LimpiarTemp
+            $r.salida | Should -Match "entradas de mas de 7 dias borradas"
+            Test-Path -LiteralPath (Join-Path $temp "viejo.tmp")    | Should -BeFalse
+            Test-Path -LiteralPath (Join-Path $temp "reciente.tmp") | Should -BeTrue
+            Test-Path -LiteralPath (Join-Path $temp "claude")       | Should -BeTrue
+        } finally { $env:TEMP = $antes.t; $env:RS_TEMP_MAX_GB = $antes.u }
     }
 }

@@ -149,6 +149,8 @@ Notas de contrato:
     los adjuntos **nuevos** (id que no estaba antes), comparando por nombre. Solo por nombre, un
     `fichero.sql` que la issue ya tuviera daría por subido uno que no ha entrado.
   - Si alguno no aparece: `success:false`, `attached` con los que sí y `missing` con los que no.
+  - ⛔ Rechaza cualquier fichero de `scripts\desarrollo\` (GRANT de la BD de desarrollo, no
+    entregable): el actualizador saca la entrega de los adjuntos de la tarea.
   - Límite: 5 MB de ficheros por llamada en total (unos 6,7 MB en base64), ajustable con
     `-MaxAttachBytes`. Se comprueba antes de tocar la red y el error da el tamaño de cada fichero.
 - `download` (desde 3.31.2): la respuesta trae el fichero en base64 dentro de un JSON

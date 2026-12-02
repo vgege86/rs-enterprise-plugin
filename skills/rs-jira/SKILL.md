@@ -147,7 +147,9 @@ Si la issue es ambigua → **preguntar al usuario**, no explorar el repositorio.
    criterio EDR de `references/jira.md` (reportar cierre **parcial** con la causa, no colgar el turno;
    el commit y las transiciones ya hechos siguen siendo válidos). ⛔ No añadir un `ping` previo.
    - **SQL** → comprobar si hay `.sql` generados en la tarea en
-     `C:\AIS\<proyecto-lowercase>\scripts\` (`proyecto` = carpeta anterior a `trunk\`). Si hay →
+     `C:\AIS\<proyecto-lowercase>\scripts\` (`proyecto` = carpeta anterior a `trunk\`), **solo en
+     esa carpeta, sin subcarpetas**. ⛔ Nunca lo de `scripts\desarrollo\` (GRANT de la BD de
+     desarrollo, no entregable: `jira-attach.ps1` lo rechaza igualmente). Si hay →
      ⛔ confirmar → `mcp__plugin_rs-enterprise-agent_rs-workspace__jira_attach(issue_key, files)`.
      Si falta el fichero de credenciales → avisar cómo crearlo (`references/jira.md`) y seguir sin adjuntar.
    - **Transición** → ⛔ confirmar → resolver la transición a `statusMap.inValidation` con

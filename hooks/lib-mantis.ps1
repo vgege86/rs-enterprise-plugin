@@ -3,6 +3,8 @@
 
 # Cripto de secretos (Unprotect-RsSecret): el token puede venir cifrado con DPAPI (enc:<base64>).
 . (Join-Path $PSScriptRoot "lib-crypto.ps1")
+# Test-RsScriptDesarrollo: lo de scripts\desarrollo\ no se adjunta a una tarea.
+. (Join-Path $PSScriptRoot "lib-entrega.ps1")
 
 function Get-MantisCreds {
     param([string]$Path)
@@ -87,6 +89,10 @@ function Get-MantisAttachPlan {
 
     $ficheros = @(); $total = [long]0
     foreach ($p in $lista) {
+        if (Test-RsScriptDesarrollo $p) {
+            return @{ ok = $false; files = @(); total = 0
+                      error = "No se adjunta nada de scripts\desarrollo\ (solo BD de desarrollo, NO entregable): $p" }
+        }
         if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
             return @{ ok = $false; error = "Fichero no encontrado: $p"; files = @(); total = 0 }
         }

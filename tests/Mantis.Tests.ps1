@@ -472,3 +472,39 @@ Describe "mantis-cli attach/download contra un Mantis falso" {
         [IO.File]::ReadAllBytes($out) | Should -Be ([byte[]](0..255))
     }
 }
+
+Describe "scripts\desarrollo\ nunca se adjunta a una tarea (3.32.0)" {
+    <#
+        Los GRANT de la BD de desarrollo van en C:\AIS\<proyecto>\scripts\desarrollo\. Si se
+        adjuntan a la tarea, /rs-actualizador los descarga con el resto y se ejecutan en el cliente.
+        Los dos hooks que adjuntan lo rechazan ANTES de leer credenciales o tocar la red.
+    #>
+    BeforeAll {
+        . (Join-Path $PSScriptRoot "../hooks/lib-entrega.ps1")
+        $script:dev = Join-Path (Join-Path (Join-Path $TestDrive "ais") "scripts") "desarrollo"
+        New-Item -ItemType Directory -Path $script:dev -Force | Out-Null
+        $script:grant = Join-Path $script:dev "20261202_grants_desarrollo.sql"
+        Set-Content -LiteralPath $script:grant -Value "GRANT SELECT ON A.T TO B;"
+    }
+
+    It "Test-RsScriptDesarrollo reconoce scripts\desarrollo\ con cualquier separador y caja" {
+        Test-RsScriptDesarrollo 'C:\AIS\proy\scripts\desarrollo\x.sql' | Should -BeTrue
+        Test-RsScriptDesarrollo 'C:/ais/proy/Scripts/Desarrollo/x.sql' | Should -BeTrue
+        Test-RsScriptDesarrollo 'C:\AIS\proy\scripts\x.sql'             | Should -BeFalse
+        Test-RsScriptDesarrollo 'C:\AIS\proy\scripts\desarrollo_v2.sql' | Should -BeFalse
+    }
+
+    It "mantis-cli attach lo rechaza sin tocar credenciales" {
+        $out = & (Join-Path $PSScriptRoot "../hooks/mantis-cli.ps1") -Command attach -Id 42 -Files $script:grant -CredPath "X:\no-existe.json" | ConvertFrom-Json
+        $out.success | Should -BeFalse
+        $out.error   | Should -Match "desarrollo"
+        $out.error   | Should -Not -Match "Credenciales"
+    }
+
+    It "jira-attach.ps1 lo rechaza antes de buscar credenciales" {
+        $out = & (Join-Path $PSScriptRoot "../hooks/jira-attach.ps1") -IssueKey "PROJ-1" -Files $script:grant | ConvertFrom-Json
+        $out.success | Should -BeFalse
+        $out.error   | Should -Match "desarrollo"
+        $out.error   | Should -Not -Match "Credenciales"
+    }
+}

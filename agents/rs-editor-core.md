@@ -102,6 +102,8 @@ Crear la carpeta `scripts` si no existe antes de escribir el fichero. Todo scrip
 
 El fichero contiene **solo** los statements que genera esta tarea (DDL/INSERT/UPDATE propios del cambio). ⛔ Prohibido copiar ni tomar como plantilla cualquier fichero de la carpeta `BD\` (p.ej. `*Inserts*.sql` de RIDIOMA/RCONTROLES/RMODULOS) ni reusar su nombre — por la regla marco (arriba), los datos salen siempre de la BD (`db_query`), no de scripts de `BD\`.
 
+⛔ Un `GRANT`/`SYNONYM` para que el usuario de consulta de desarrollo vea una tabla nueva **no va en el `.sql` de la tarea**: es de la BD de desarrollo y ese fichero se entrega al cliente. Lo genera `rs-editor-db-modeler` aparte, en `scripts\desarrollo\`.
+
 ⛔ Aplica igual a DDL escrito a mano (no solo el generado por tools) — p.ej. `CREATE TABLE` de una tabla nueva que aún no existe en BD. Aplica a cualquier tipo de solución (Batch y Online) y cualquier proyecto. Cualquier script SQL va a `scripts`; ⛔ nunca dejar el `.sql` en `BD\` del repo (`BD\` solo contiene el modelo).
 
 ⛔ **DDL Oracle — semántica CHAR (CRÍTICO):** toda columna `VARCHAR2`/`NVARCHAR2`/`CHAR` se declara con longitud **en caracteres**, no en bytes → `VARCHAR2(n CHAR)`. Nunca `VARCHAR2(n)` a secas: sin `CHAR`, Oracle usa semántica de bytes por defecto y trunca strings multibyte (UTF-8). Aplica a `CREATE TABLE` y `ALTER TABLE ... ADD/MODIFY` escritos a mano.
