@@ -162,6 +162,40 @@ El modelo lógico es uno solo: no crear un `model.json` por motor. Las reglas de
 `references/bd.md` aplican por motor — en particular, el DDL de Oracle debe declarar
 `VARCHAR2(n CHAR)`, nunca `VARCHAR2(n)`.
 
+### GRANT de desarrollo para tablas nuevas (obligatorio, fichero NO entregable)
+
+Cuando este cambio CREE una tabla nueva (DDL `CREATE TABLE`), además del `.sql` de la tarea hay
+que generar un **segundo fichero, separado**, con los GRANT que la BD de desarrollo necesita para
+que las herramientas de consulta vean la tabla.
+
+⛔ **Ese fichero NUNCA se adjunta a la tarea ni entra en una entrega al cliente.** Es exclusivo de
+la BD de desarrollo: en el cliente los permisos los gestiona su DBA y el usuario de consulta no
+existe. Adjuntarlo a la tarea haría que `/rs-actualizador` y `/rs-instalador` lo recogieran y se
+ejecutaría contra producción. (`mantis-cli attach` y `jira-attach.ps1` rechazan, además, cualquier
+fichero de `scripts\desarrollo\`.)
+
+- **Ruta:** `C:\AIS\<proyecto-lowercase>\scripts\desarrollo\<AAAAMMDD>_grants_desarrollo.sql`
+  (subcarpeta `desarrollo\`, NUNCA la raíz `scripts\`, que es de donde los agentes de entrega
+  recogen los `.sql` de la tarea). Crear la carpeta si no existe.
+- **Contenido:** un `GRANT SELECT` por tabla nueva, cualificado con el esquema owner, hacia el
+  usuario de consulta. Ambos salen de `get_db_config`: `schema` es el owner y `user` el usuario
+  de consulta.
+
+      -- Solo BD de desarrollo. NO entregable, NO adjuntar a la tarea.
+      -- Ejecutar conectado como el OWNER del esquema, no como el usuario de consulta.
+      GRANT SELECT ON <schema>.<TABLA_NUEVA> TO <user>;
+
+- Si el código consulta sin cualificar el esquema, añadir también
+  `CREATE OR REPLACE SYNONYM <user>.<TABLA> FOR <schema>.<TABLA>;` y decirlo en el SUMMARY.
+- Si `schema` y `user` son el mismo (la cuenta de consulta es la dueña), no hace falta GRANT:
+  no generar el fichero y decirlo en el SUMMARY.
+- **Reportar en el SUMMARY** la ruta del fichero y la frase literal
+  "GRANT de desarrollo pendiente de ejecutar; NO adjuntar a la tarea".
+
+⛔ Sin el GRANT, `db_query` devuelve **ORA-00942** sobre una tabla que SÍ existe: es un falso
+negativo que lleva a concluir que la tabla no se creó. Caso real, en una instalación de cliente:
+una tabla nueva quedó meses invisible para el usuario de consulta y cada verificación daba error.
+
 ## Exportar a Oracle Data Modeler (.dmd)
 
 Preferente: `mcp__plugin_rs-enterprise-agent_rs-workspace__export_dmd(workspace)` → genera `BD/<proyecto>.dmd`, devuelve `{path, table_count}` — XML no entra en contexto
@@ -181,6 +215,7 @@ Cuando llega `TABLES_TOUCHED`/`FILES_CHANGED` en el prompt (el pipeline principa
 1. Identificar qué tablas/columnas de `TABLES_TOUCHED` se añadieron o modificaron (no las demás).
 2. Actualizar solo esas entradas en el JSON directamente (sin sync completo — ⛔ no `sync_from_db` de todo el esquema).
 3. Si `FILES_CHANGED` incluye DALCs: re-ejecutar `hooks/analyze-dalc.ps1` (o `analyze_dalc` tool) solo sobre esos ficheros/proyecto.
+4. Si alguna tabla de `TABLES_TOUCHED` es **nueva** (hay un `CREATE TABLE` suyo en los `.sql` de `FILES_CHANGED`) → generar el fichero de § "GRANT de desarrollo para tablas nuevas" y decirlo en el SUMMARY.
 
 ---
 

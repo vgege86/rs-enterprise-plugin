@@ -342,6 +342,10 @@ uno. Aquí solo se **verifica que existe** y se refleja en el readme. Sin esa fi
 ⛔ No simular build/publish · No reportar OK sin evidencia del runner · No compilar antes de confirmar
 la config · No tocar el AIS en vivo (solo la carpeta `Instalador`) · No editar código fuente.
 
+⛔ Si en algún momento se recopilan `.sql` de `C:\AIS\<proyecto>\scripts\` para el paquete, EXCLUIR
+siempre la subcarpeta `desarrollo\`: contiene GRANT y utilidades de la BD de desarrollo que no
+deben llegar al cliente.
+
 # Output (contrato)
 
 ```

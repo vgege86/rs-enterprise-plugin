@@ -210,6 +210,11 @@ Para cada ID de tarea del delta, descargar los adjuntos `.sql` a `<destino>\scri
 Renombrar con prefijo de orden: `01-<TAREA>-<nombre>.sql`, `02-...`. El orden importa; si hay
 dependencias entre scripts, preguntar el orden al usuario.
 
+⛔ Al recopilar los `.sql` de `C:\AIS\<proyecto>\scripts\`, EXCLUIR siempre la subcarpeta
+`desarrollo\`: contiene GRANT y utilidades de la BD de desarrollo que no deben llegar al cliente.
+Si un adjunto de la tarea se llama `*_grants_desarrollo.sql` o lleva la cabecera "Solo BD de
+desarrollo", tampoco entra: listarlo en el readme como excluido y avisar.
+
 **Antes de cerrar la lista, generar el script de los objetos de BD que han cambiado.** El delta
 de esta entrega es por VCS, y un procedimiento, vista o trigger modificado **no está en el
 repo**: solo viajaba si alguien se acordaba de escribir su script a mano. Ejecutar vía runner:

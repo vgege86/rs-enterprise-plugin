@@ -181,6 +181,95 @@ if ($sombras.Count -gt 0) {
     Add-Check "Coherencia instalación" "OK" ("Sin copias fuera del plugin. " + $mcpDetalle).Trim()
 }
 
+# --- Copia del plugin DENTRO del workspace (scripts/install-to-project.ps1, obsoleto) ---
+# Deja <trunk>\.claude\rs-skill-full, agentes/comandos rs-* en <trunk>\.claude y un <trunk>\.mcp.json
+# con 'rs-workspace'. Tienen prioridad sobre el plugin y NO se actualizan con el marketplace; si
+# estan subidos a SVN, todo el equipo corre esa copia vieja aunque haya actualizado el plugin.
+# No se borran solas (cleanup-preplugin no las toca): moverlas en un trunk versionado las dejaria
+# como "missing" en la copia de trabajo de todos.
+$enWorkspace = @()
+$claudeWs = Join-Path $workspace ".claude"
+if (Test-Path -LiteralPath (Join-Path $claudeWs "rs-skill-full")) { $enWorkspace += ".claude\rs-skill-full" }
+foreach ($d in @("agents", "commands")) {
+    $p = Join-Path $claudeWs $d
+    if (Test-Path -LiteralPath $p) {
+        $n = @(Get-ChildItem -LiteralPath $p -Filter "rs-*.md" -File -ErrorAction SilentlyContinue).Count
+        if ($n -gt 0) { $enWorkspace += "$n $d rs-*.md en .claude\$d" }
+    }
+}
+$mcpWs = Join-Path $workspace ".mcp.json"
+if (Test-Path -LiteralPath $mcpWs) {
+    try {
+        if ((Get-Content -LiteralPath $mcpWs -Raw -Encoding UTF8 | ConvertFrom-Json).mcpServers.'rs-workspace') {
+            $enWorkspace += ".mcp.json registra 'rs-workspace'"
+        }
+    } catch { }
+}
+if ($enWorkspace.Count -gt 0) {
+    Add-Check "Copia del plugin en el workspace" "FAIL" ("Copia antigua del plugin dentro del workspace (" + ($enWorkspace -join " | ") + "): tiene prioridad sobre el plugin instalado y no se actualiza nunca. Si esta versionada, la usa todo el equipo. Quitarla de SVN (svn delete) y del disco; cada uno usa el plugin del marketplace.")
+} else {
+    Add-Check "Copia del plugin en el workspace" "OK" "Sin copias del plugin dentro del workspace."
+}
+
+# --- Historial compartido ---
+# Desde 3.27.0 log-execution escribe executions\history\<desarrollador>.json. El history.json comun
+# solo se lee. Si sigue versionado da conflictos en cuanto alguien con una version anterior lo
+# escribe; y si esta MODIFICADO en este equipo, quien lo escribe es este equipo (copia antigua).
+function Get-RsEstadoVcs {
+    <#
+    .SYNOPSIS
+        Si un fichero esta versionado y si tiene cambios locales (SVN o Git).
+    .PARAMETER Ruta
+        Ruta del fichero.
+    .OUTPUTS
+        @{ versionado; modificado }
+    #>
+    param([string]$Ruta)
+    $dir = Split-Path $Ruta -Parent
+    if (Get-Command svn -ErrorAction SilentlyContinue) {
+        & svn info "$Ruta" *> $null
+        if ($LASTEXITCODE -eq 0) {
+            $st = "$(& svn status "$Ruta" 2>$null | Select-Object -First 1)"
+            return @{ versionado = $true; modificado = ($st.Length -gt 0 -and $st[0] -in @('M', 'C', 'R')) }
+        }
+    }
+    if (Get-Command git -ErrorAction SilentlyContinue) {
+        & git -C "$dir" ls-files --error-unmatch -- "$Ruta" *> $null
+        if ($LASTEXITCODE -eq 0) {
+            $st = "$(& git -C "$dir" status --porcelain=v1 -- "$Ruta" 2>$null | Select-Object -First 1)"
+            return @{ versionado = $true; modificado = ($st.Trim().Length -gt 0) }
+        }
+    }
+    return @{ versionado = $false; modificado = $false }
+}
+
+$exDir = Join-Path $workspace "executions"
+$histComun = Join-Path $exDir "history.json"
+$avisosHist = @(); $estadoHist = "OK"
+if (Test-Path -LiteralPath $histComun) {
+    $e = Get-RsEstadoVcs $histComun
+    if ($e.modificado) {
+        $estadoHist = "FAIL"
+        $avisosHist += "executions\history.json esta MODIFICADO en este equipo: aqui corre una copia del plugin anterior a la 3.27.0 (ver 'Copia del plugin en el workspace' y 'Coherencia instalacion'), que sigue escribiendo el historial comun y provoca los conflictos"
+    }
+    if ($e.versionado) {
+        if ($estadoHist -ne "FAIL") { $estadoHist = "WARN" }
+        $avisosHist += "executions\history.json sigue versionado: cuando todo el equipo este en 3.27.0 o posterior, que UNA persona haga 'svn delete --keep-local executions/history.json' y 'svn propset svn:ignore history.json executions' (los ficheros por desarrollador de executions\history\ no chocan)"
+    }
+}
+foreach ($html in @("dashboard.html", "rs-help.html")) {
+    $p = Join-Path $exDir $html
+    if ((Test-Path -LiteralPath $p) -and (Get-RsEstadoVcs $p).versionado) {
+        if ($estadoHist -eq "OK") { $estadoHist = "WARN" }
+        $avisosHist += "executions\$html esta versionado: lo regenera cualquiera con /rs-dashboard o /rs-help y da conflictos; quitarlo de SVN y anadirlo a svn:ignore"
+    }
+}
+if ($avisosHist.Count -gt 0) {
+    Add-Check "Historial compartido" $estadoHist ($avisosHist -join " | ")
+} else {
+    Add-Check "Historial compartido" "OK" "Historial por desarrollador (executions\history\); nada versionado que de conflictos."
+}
+
 # --- Estado de la proteccion PII ---
 # Las guardas PreToolUse viven en ~/.claude/settings.json, que NO viaja con el repo.
 # Un workspace clonado sin registrarlas queda desprotegido en silencio: por eso se

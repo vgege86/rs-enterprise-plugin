@@ -1,5 +1,61 @@
 # RS Enterprise Agent — Changelog
 
+## 3.32.0 — 2026-12-02
+
+### El `history.json` común seguía cambiando: lo escribía una copia antigua del plugin
+
+Desde la 3.27.0 el historial va en `executions\history\<desarrollador>.json` y el plugin no escribe el
+`history.json` común. Aun así, en una instalación de cliente seguía cambiando y dando conflictos de
+SVN. Lo escribe una copia antigua: los instaladores anteriores al plugin copiaban el plugin a
+`~\.claude\rs-skill-full` (`install-hooks.ps1`) o **dentro del propio trunk**
+(`install-to-project.ps1`: `.claude\rs-skill-full`, agentes y comandos en `.claude\`, `.mcp.json`).
+Esas copias tienen prioridad sobre el plugin instalado y no se actualizan nunca; la del trunk, si
+está versionada, la usa todo el equipo. `/rs-env` detectaba la del perfil, no la del workspace.
+
+- `/rs-env` (`check-env.ps1`): comprobación nueva **"Copia del plugin en el workspace"** y
+  **"Historial compartido"**: `history.json` versionado → WARN con los pasos para retirarlo;
+  **modificado en este equipo** → FAIL (aquí corre la copia antigua); `dashboard.html` y
+  `rs-help.html` versionados → WARN (los regenera cualquiera y también chocan).
+- `install-hooks.ps1` e `install-to-project.ps1` se niegan a ejecutarse y explican cómo instalar
+  desde el marketplace.
+- La copia del workspace no se borra sola: moverla en un trunk versionado la dejaría como
+  "missing" en la copia de trabajo de todos. `/rs-env` y `references/troubleshooting.md` dan los
+  pasos con SVN.
+
+### GRANT de desarrollo para las tablas nuevas, en un fichero que nunca llega al cliente
+
+Una tabla nueva sin `GRANT` al usuario de consulta de desarrollo hace que `db_query` dé ORA-00942
+sobre una tabla que sí existe: un falso negativo que lleva a concluir que no se creó. En una
+instalación de cliente una tabla nueva estuvo meses invisible así.
+
+- `rs-editor-db-modeler`: cuando el cambio crea una tabla, genera aparte
+  `C:\AIS\<proyecto>\scripts\desarrollo\<AAAAMMDD>_grants_desarrollo.sql` (`GRANT SELECT` del owner
+  al usuario de consulta, ambos de `get_db_config`; `SYNONYM` si el código no cualifica el
+  esquema) y lo dice en el SUMMARY: "GRANT de desarrollo pendiente de ejecutar; NO adjuntar a la
+  tarea". `rs-editor-planner` lo anticipa en el plan y `rs-editor-core` no lo mete en el `.sql` de
+  la tarea.
+- ⛔ **Nunca se adjunta ni se entrega**, y no depende solo de las instrucciones:
+  `mantis-cli attach` y `jira-attach.ps1` rechazan cualquier fichero de `scripts\desarrollo\`
+  (`hooks/lib-entrega.ps1`), porque de los adjuntos de la tarea sale la entrega del actualizador.
+  `rs-mantis`/`rs-jira` buscan los `.sql` solo en la raíz de `scripts\` y `rs-actualizador` /
+  `rs-instalador` excluyen `desarrollo\`.
+
+### `batch-build.ps1` podía terminar en verde sin haber copiado los binarios
+
+Con `%TEMP%` saturado (casi 3 GB), un build terminó con exit 0 sin copiar nada a AIS; se detectó
+porque los agentes compararon hashes a mano.
+
+- **Verificación por hash** de cada fichero de `bin\Release` contra su copia en
+  `Procesos\Exes`: uno que falta o no coincide → exit != 0 y "el despliegue NO es válido".
+- **Aviso** si `%TEMP%` pasa de 2 GB (`RS_TEMP_MAX_GB`). Solo limpia con `-LimpiarTemp`: borra lo de
+  más de 7 días, nunca la carpeta `claude` (ficheros de trabajo de las sesiones), y dice cuánto ha
+  liberado. Un build que borra cosas sin decirlo sería otra forma del mismo problema.
+- `RS_AIS_ROOT` cambia la raíz de AIS (por defecto `C:\ais`).
+
+Tests: `tests/CheckEnv.Tests.ps1` (nuevo), `tests/BatchBuild.Tests.ps1` (copia verificada, destino
+sin permiso de escritura, aviso y limpieza de `%TEMP%`) y `tests/Mantis.Tests.ps1`
+(`scripts\desarrollo\` rechazado).
+
 ## 3.31.2 — 2026-12-02
 
 ### `mantis-cli attach` no adjuntaba nada (HTTP 400) y `download` guardaba el JSON en vez del fichero

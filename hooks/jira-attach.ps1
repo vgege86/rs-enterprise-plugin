@@ -31,6 +31,14 @@ function Fail([string]$msg) {
     exit 1
 }
 
+# Nunca a una tarea lo de scripts\desarrollo\ (GRANT de la BD de desarrollo): el actualizador
+# descarga los adjuntos de la tarea y los entrega al cliente. Ver lib-entrega.ps1.
+. (Join-Path $PSScriptRoot "lib-entrega.ps1")
+$deDesarrollo = @($Files -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -and (Test-RsScriptDesarrollo $_) })
+if ($deDesarrollo.Count -gt 0) {
+    Fail "No se adjunta nada de scripts\desarrollo\ (solo BD de desarrollo, NO entregable): $($deDesarrollo -join ', ')"
+}
+
 # --- credenciales (fuera del repo) ---
 $credPath = Join-Path $env:USERPROFILE ".claude\rs-jira-credentials.json"
 if (-not (Test-Path $credPath)) {

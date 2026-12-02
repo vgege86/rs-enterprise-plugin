@@ -169,7 +169,9 @@ la issue es ambigua → **preguntar al usuario**, no explorar el repositorio.
      `false` → mostrar el `error` (incluye `applied`) y **parar aquí**; no adjuntar scripts sobre una
      issue que no llegó a "En Validación".
    - **SQL** → solo **una vez confirmado** el paso anterior: buscar `.sql` generados en la tarea en
-     `C:\AIS\<proyecto-lowercase>\scripts\` (`proyecto` = carpeta anterior a `trunk\`). Si hay →
+     `C:\AIS\<proyecto-lowercase>\scripts\` (`proyecto` = carpeta anterior a `trunk\`), **solo en
+     esa carpeta, sin subcarpetas**. ⛔ Nunca lo de `scripts\desarrollo\` (GRANT de la BD de
+     desarrollo, no entregable: el hook lo rechaza igualmente). Si hay →
      ⛔ confirmar → `attach -Id <n> -Files <a,b>`. `attached` son los ficheros que el hook ha
      **visto** en la issue tras subirlos; si `success:false` trae `missing`, decir cuáles no
      entraron (no darlos por adjuntados). Si el hook falla por credenciales, avisar cómo crearlas
