@@ -267,6 +267,13 @@ except Exception as _exc_pii:  # noqa: BLE001
     _pii_mask = None
     _pii_mask_error = f"{_exc_pii.__class__.__name__}: {_exc_pii}"
 
+# Capa Git de red e higiene de secretos (3.33.0): scripts/rs_git.py. Solo libreria estandar;
+# se carga por ruta igual que pii_mask (scripts/ no es un paquete).
+_RS_GIT = PLUGIN_ROOT / "scripts" / "rs_git.py"
+_spec_git = importlib.util.spec_from_file_location("rs_git", _RS_GIT)
+_git = importlib.util.module_from_spec(_spec_git)
+_spec_git.loader.exec_module(_git)
+
 # Lineas de diagnostico de sqlplus/sqlcmd, ANCLADAS al principio de linea. Sin anclar, el
 # patron casa con el CONTENIDO de las filas.
 _RX_DIAG = re.compile(r"^\s*(?:ORA-\d{3,6}\b|SP2-\d{3,6}\b|PLS-\d{3,6}\b|Sqlcmd:|Msg \d+\b)")
@@ -436,7 +443,11 @@ def validate_solution(sln_path: str) -> str:
 @tool(description="Detecta qué VCS hay bajo el workspace subiendo por las carpetas: 'svn', 'git' o 'none'. Llamar antes de cualquier tool svn_*/git_* para saber cuál usar — no hay forma de saberlo sin esto.")
 def detect_vcs(workspace: Workspace) -> str:
     if err := _check_workspace(workspace): return json.dumps(err, ensure_ascii=False)
-    return json.dumps(_run_ps("detect-vcs.ps1", workspace), ensure_ascii=False, separators=_JSON_SEP)
+    res = _run_ps("detect-vcs.ps1", workspace)
+    if res.get("vcs") == "git" and _check_git_cli():
+        # Rutas reales (unidad mapeada / subst) y worktree, comparados tras resolver: ver references/git.md.
+        res.update(_git.worktree_info(workspace))
+    return json.dumps(res, ensure_ascii=False, separators=_JSON_SEP)
 
 
 @tool(description="Lee .rs-databases.json → motor, datasource, schema, model_path de la conexión principal, más conexiones[] y motores[]. Usar antes de operaciones BD.")
@@ -887,7 +898,7 @@ def svn_diff_revision(workspace: Workspace, revisions: str, max_diff_chars: int 
             "revisions": revisions,
             "workspace": workspace,
         }, ensure_ascii=False)
-    raw = _run_ps("svn-diff-revision.ps1", workspace, revisions, "-MaxDiffChars", str(max_diff_chars))
+    raw = _git.mask_result(_run_ps("svn-diff-revision.ps1", workspace, revisions, "-MaxDiffChars", str(max_diff_chars)))
     if not summary_only:
         return json.dumps(raw, ensure_ascii=False, separators=_JSON_SEP)
     # SVN marca cada fichero del diff con 'Index: <file>'.
@@ -898,7 +909,7 @@ def svn_diff_revision(workspace: Workspace, revisions: str, max_diff_chars: int 
 def git_diff_revision(workspace: Workspace, revisions: str, max_diff_chars: int = 15000, summary_only: bool = False) -> str:
     if not _check_git_cli():
         return json.dumps({"error": "git CLI no disponible en PATH", "revisions": revisions, "workspace": workspace}, ensure_ascii=False)
-    raw = _run_ps("git-diff-revision.ps1", workspace, revisions, "-MaxDiffChars", str(max_diff_chars))
+    raw = _git.mask_result(_run_ps("git-diff-revision.ps1", workspace, revisions, "-MaxDiffChars", str(max_diff_chars)))
     if not summary_only:
         return json.dumps(raw, ensure_ascii=False, separators=_JSON_SEP)
     # Git marca cada fichero del diff con 'diff --git a/<file> b/<file>'.
@@ -915,6 +926,49 @@ def svn_add(workspace: Workspace, files: str, max_files: int = 50) -> str:
 def git_add(workspace: Workspace, files: str, max_files: int = 50) -> str:
     args = [workspace, "-Files", files, "-MaxFiles", str(max_files)]
     return json.dumps(_run_ps("git-add.ps1", *args), ensure_ascii=False, separators=_JSON_SEP)
+
+
+def _git_tool(workspace, fn, *args, **kw) -> str:
+    """Envoltorio comun de las tools de rs_git: workspace existente y git en el PATH."""
+    if err := _check_workspace(workspace): return json.dumps(err, ensure_ascii=False)
+    if not _check_git_cli():
+        return json.dumps({"error": "git CLI no disponible en PATH", "workspace": workspace}, ensure_ascii=False)
+    return json.dumps(fn(workspace, *args, **kw), ensure_ascii=False, separators=_JSON_SEP)
+
+
+@tool(description="Git: fetch del remoto (NUNCA pull ni merge) y posición de la rama actual → estado al_dia|por_delante|por_detras|divergente|sin_upstream|detached, ahead/behind, commits de cada lado, head_es_merge, merges_sin_publicar e integracion_pendiente_de_revision. Orden de red sin interacción (sin prompts, askpass ni diálogos; ssh BatchMode) y con timeout duro: si falla, fetch.clase = sin_credencial (a) | credencial_rechazada (b) | sin_respuesta (c) | otro, y datos_obsoletos=true. Llamar ANTES de proponer un push o de calcular un delta de entrega. ⛔ Divergencia o por_detras → parar y mostrarla; nunca resolverla.")
+def git_sync(workspace: Workspace, remote: str = "origin", fetch: bool = True, timeout_s: int = 30) -> str:
+    return _git_tool(workspace, _git.sync_status, remote=remote, fetch=fetch, timeout=timeout_s)
+
+
+@tool(description="Git: push SEGURO de la rama actual. Repite el fetch y se NIEGA si va por detrás o ha divergido, si el fetch falla, si HEAD está separado o si no hay upstream (set_upstream=True lo crea, solo tras confirmación humana). No existe forma de forzar (⛔ nunca force-push). Sin interacción y con timeout; si falla, clase = sin_credencial | credencial_rechazada | sin_respuesta | otro → con fallo de credenciales, siguiente paso git_auth_diagnose, no 'token caducado'.")
+def git_push(workspace: Workspace, set_upstream: bool = False, remote: str = "origin", timeout_s: int = 60) -> str:
+    return _git_tool(workspace, _git.push, set_upstream=set_upstream, remote=remote, timeout=timeout_s)
+
+
+@tool(description="Git: diff del working tree (staged=True → índice) de una lista EXPLÍCITA de ficheros (';'), ENMASCARADO: Data Source/User Id/Password en .config y XMLConfig.xml y credenciales en URLs. Vacío, '.', la raíz, comodines o rutas fuera del repo → error. Usar en vez de 'git diff' por Bash.")
+def git_diff(workspace: Workspace, files: str, staged: bool = False, max_diff_chars: int = 15000) -> str:
+    return _git_tool(workspace, _git.diff_files, files, staged=staged, max_diff_chars=max_diff_chars)
+
+
+@tool(description="Git: protocolo de cada remoto (https|ssh|...), host y avisos → estado OK|WARN|FAIL. FAIL si una URL lleva credenciales embebidas (se muestran enmascaradas). WARN si un remoto https apunta a un host configurado como solo SSH en RS_GIT_SSH_HOSTS ('host' o 'host:puerto', ';'), con la orden EXACTA de cambio en ordenes[]. ⛔ No cambia ningún remoto: las órdenes las ejecuta la persona.")
+def git_remote_check(workspace: Workspace) -> str:
+    return _git_tool(workspace, _git.remote_check)
+
+
+@tool(description="Git: diagnóstico de un fallo de autenticación contra GitLab SIN suponer 'token caducado'. Árbol: git ls-remote sin interacción → API /user (equivale a glab api user) → /personal_access_tokens/self (scopes, caducidad) → access_level del proyecto → info/refs del repo con usuario+PAT, oauth2+PAT, Bearer y PRIVATE-TOKEN → otro repo del mismo servidor. conclusion.causa = ninguna|red|token_rechazado_por_api|scope_insuficiente|permiso_en_proyecto|credencial_local|repositorio|servidor (API acepta el token y Git HTTPS no → causa del servidor, usar SSH). Token de GITLAB_TOKEN/GITLAB_PRIVATE_TOKEN o glab; ⛔ nunca aparece en la salida.")
+def git_auth_diagnose(workspace: Workspace, remote: str = "origin", timeout_s: int = 10) -> str:
+    return _git_tool(workspace, _git.auth_diagnose, remote=remote, timeout=timeout_s)
+
+
+@tool(description="Git: ciclo de vida de una rama ya integrada. remote=False → borra la rama LOCAL solo con 'git branch -d' (si no está fusionada, se informa y ⛔ nunca -D). remote=True → borra SOLO la rama remota, paso APARTE que exige confirmación humana explícita, y solo si está contenida en la rama por defecto del remoto. Se niega con la rama actual y con main/master/trunk/develop o la rama por defecto.")
+def git_branch_cleanup(workspace: Workspace, branch: str, remote: bool = False, remote_name: str = "origin") -> str:
+    return _git_tool(workspace, _git.branch_cleanup, branch, remote=remote, remote_name=remote_name)
+
+
+@tool(description="Revisión semántica de ficheros de configuración (.config, Web.config, XMLConfig.xml) tras integrar: marcadores de conflicto olvidados, XML no válido, claves duplicadas (add key / connectionStrings name / id) y, si rev es un merge, cambios_divergentes = la misma clave cambiada de forma distinta en cada rama respecto a la base (git puede haberla fusionado sin conflicto textual). rev='' revisa el working tree; files (';') limita los ficheros, si no los toma del commit. Estado OK|WARN|FAIL; valores enmascarados.")
+def config_semantic_check(workspace: Workspace, rev: str = "HEAD", files: str = "") -> str:
+    return _git_tool(workspace, _git.config_semantic_check, rev=rev, files=files)
 
 
 @tool(description="Revierte una lista EXPLÍCITA de ficheros a su estado versionado (SVN o Git), o los elimina si son nuevos/sin versionar. Autodetecta el motor. files = rutas de FICHEROS separadas por ';' (absolutas o relativas a la raíz del repo); una carpeta, '.' o la raíz se rechazan (en Git revertirían el árbol entero). dry_run=True devuelve el plan sin ejecutar. ⛔ Solo toca los ficheros indicados — pensado para deshacer los cambios pendientes del último cambio del pipeline (rs-deshacer), previa confirmación humana.")
@@ -950,10 +1004,21 @@ def map_dependencies(workspace: Workspace) -> str:
     return json.dumps(_run_ps("map-dependencies.ps1", workspace), ensure_ascii=False, separators=_JSON_SEP)
 
 
-@tool(description="Valida el entorno de trabajo: .rs-databases.json, ruta AIS, dotnet SDK, SVN, modelo BD, docs agentic. Devuelve checks[] con status OK/WARN/FAIL.")
+@tool(description="Valida el entorno de trabajo: .rs-databases.json, ruta AIS, dotnet SDK, SVN, modelo BD, docs agentic y, en workspaces Git, el protocolo de los remotos (fila 'Remoto Git': https hacia un host de RS_GIT_SSH_HOSTS o token embebido en la URL, con la orden exacta de cambio; nunca cambia nada). Devuelve checks[] con status OK/WARN/FAIL.")
 def check_env(workspace: Workspace) -> str:
     if err := _check_workspace(workspace): return json.dumps(err, ensure_ascii=False)
-    return json.dumps(_run_ps("check-env.ps1", workspace, _proyecto(workspace)), ensure_ascii=False, separators=_JSON_SEP)
+    res = _run_ps("check-env.ps1", workspace, _proyecto(workspace))
+    if isinstance(res.get("checks"), list) and _check_git_cli() and _git.repo_root(workspace):
+        rc = _git.remote_check(workspace)
+        if "error" not in rc:
+            detalle = " | ".join(rc["avisos"] + [f"Orden: {o}" for o in rc["ordenes"]]) or ", ".join(
+                f"{r['nombre']}: {r['protocolo']}" + (f" ({r['host']})" if r.get("host") else "") for r in rc["remotos"]) or "Sin remotos"
+            res["checks"].append({"Check": "Remoto Git", "Status": rc["estado"], "Detail": detalle})
+            if rc["estado"] == "FAIL":
+                res["overall"] = "BLOQUEANTE"
+            elif rc["estado"] == "WARN" and res.get("overall") == "LISTO":
+                res["overall"] = "ATENCION"
+    return json.dumps(res, ensure_ascii=False, separators=_JSON_SEP)
 
 
 @tool(description="Informa de si la configuración de los batch .NET Framework del workspace está CENTRALIZADA (Batch\\App.Batch.config + Batch\\Directory.Build.targets) o sigue con un app.config por proyecto. SOLO LECTURA. Clasifica cada proyecto en centralizable | excepcion (lleva probing privatePath o loadFromRemoteSources: MSBuild no puede autogenerarlos, no se tocan) | revisar (secciones propias que se perderían), y resuelve los HintPath de las dependencias ODP.NET. Devuelve status OK|NEEDS_ACTION|BLOCKED. ⛔ La centralización efectiva NO se expone como tool: la aplica hooks/batch-centralizar.ps1 -Aplicar, que escribe en el workspace y exige confirmación humana. Convención: references/batch-config.md.")

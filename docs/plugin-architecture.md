@@ -38,7 +38,8 @@ commands/                slash commands .md — wrappers finos que despachan a u
 mcp/
   rs-workspace-server.py FastMCP server: solo registra las tools de scripts/rs_core.py
 scripts/
-  rs_core.py             implementacion UNICA de las 51 tools (la usan el MCP y la CLI)
+  rs_core.py             implementacion UNICA de las 58 tools (la usan el MCP y la CLI)
+  rs_git.py              capa Git de red (sin interaccion, timeout, clasificacion a/b/c) y enmascarado de secretos
   rs.py                  CLI: las mismas tools por linea de comandos, sin el paquete mcp
 hooks/                   scripts PowerShell: worker (fallback 1:1 de tools MCP) + infra
   README.md              catálogo de hooks con parámetros
@@ -465,7 +466,7 @@ Desde 3.30.0 hay **una implementación y dos frontales**:
 
 | Pieza | Qué es |
 |---|---|
-| `scripts/rs_core.py` | Las **51 tools**, cada una decorada `@tool(description=...)` y registrada en `TOOLS`. La mayoría hace **shell-out a un `hooks/*.ps1` vía `_run_ps`** (busca `powershell` y, si no, `pwsh`); `db_query`, las de modelo y `ping` se resuelven en Python. No importa `mcp`; pydantic es opcional (solo da el alias `path` al schema). |
+| `scripts/rs_core.py` | Las **58 tools**, cada una decorada `@tool(description=...)` y registrada en `TOOLS`. La mayoría hace **shell-out a un `hooks/*.ps1` vía `_run_ps`** (busca `powershell` y, si no, `pwsh`); `db_query`, las de modelo, `ping` y la capa Git de red (`git_sync`, `git_push`, `git_diff`, `git_remote_check`, `git_auth_diagnose`, `git_branch_cleanup`, `config_semantic_check`, en `scripts/rs_git.py`: timeout duro con muerte del árbol de procesos y tests con repos git reales) se resuelven en Python. No importa `mcp`; pydantic es opcional (solo da el alias `path` al schema). |
 | `mcp/rs-workspace-server.py` | FastMCP (`FastMCP("rs-workspace")`, stdio). **Sin lógica**: recorre `TOOLS` y registra cada función con su descripción. El schema que ven los agentes sale de la firma de la función, así que no cambió al separar el núcleo (comprobado tool a tool). ⛔ Desde 3.31.0 **rechaza los parámetros que la tool no declara** (`extra="forbid"` en el modelo de argumentos de FastMCP, y `additionalProperties: false` en el schema): FastMCP los descartaba en silencio. Si una versión de FastMCP cambia esa estructura interna, el servidor no arranca. |
 | `scripts/rs.py` | CLI: `rs.py list`, `rs.py help <tool>`, `rs.py <tool> --param valor` o `--args-json -` (JSON por stdin). Misma salida que la tool; exit 0 / 1 (la tool devolvió error) / 2 (llamada mal formada). Es la vía de respaldo cuando el MCP no arranca, y lo que usan `hooks/db-query.ps1`, las personas y la CI. |
 
@@ -628,7 +629,8 @@ confundirlas fue el bug que motivó la librería (CHANGELOG 3.21.0).
 | `references/dalc-patterns.md` | Patrones de código DALC, extracción de relaciones |
 | `references/dmd-format.md` | Formato Oracle Data Modeler `.dmd` |
 | `references/json-schema.md` | Esquema del `model.json` de BD, incluida la sección `objetos` (inventario: ficha + firma, no el cuerpo) |
-| `references/mcp.md` | Catálogo completo de las 51 tools MCP |
+| `references/mcp.md` | Catálogo completo de las 58 tools MCP |
+| `references/git.md` | Capa Git (3.33.0): órdenes de red sin interacción y clasificadas (a/b/c), diagnóstico de autenticación, `RS_GIT_SSH_HOSTS`, fetch + ahead/behind antes de push/entrega, revisión post-integración, enmascarado de secretos, trampas de Windows, ciclo de vida de ramas |
 | `references/hooks.md` | Catálogo completo de hooks con parámetros (tabla de equivalencia MCP↔hook) |
 | `references/gates.md` | Procedimiento completo de los gates del pipeline (aprobación del plan, checklist final, log) |
 | `references/testing.md` | Patrones de test RS/uCollect |
