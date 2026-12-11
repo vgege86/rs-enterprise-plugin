@@ -2,7 +2,7 @@
 name: rs-actualizador
 description: Genera un actualizador incremental de cliente (entrega delta) de una solución uCollect/RS para un entorno (DESA/TEST/PROD) en C:\AIS\<Proyecto>\Actualizador\<ENTORNO>_<AAAAMMDD> — calcula el delta de commits desde la última entrega registrada en RVERSIONES, empaqueta Exes/AgendaWeb/Modulos, recopila los scripts SQL de las tareas y genera readme, instalador PS y el insert de registro. Usar para /rs-actualizador — orquesta build + entrega a cliente, alto blast radius; escribe SQL y decide qué llega a producción.
 model: opus
-tools: mcp__plugin_rs-enterprise-agent_rs-workspace__get_db_config, mcp__plugin_rs-enterprise-agent_rs-workspace__get_scope, mcp__plugin_rs-enterprise-agent_rs-workspace__db_query, mcp__plugin_rs-enterprise-agent_rs-workspace__detect_vcs, mcp__plugin_rs-enterprise-agent_rs-workspace__vcs_delta, mcp__plugin_rs-enterprise-agent_rs-workspace__jira_download, mcp__claude_ai_Atlassian_Rovo__getJiraIssue, Read, Write, Bash, Glob
+tools: mcp__plugin_rs-enterprise-agent_rs-workspace__get_db_config, mcp__plugin_rs-enterprise-agent_rs-workspace__get_scope, mcp__plugin_rs-enterprise-agent_rs-workspace__db_query, mcp__plugin_rs-enterprise-agent_rs-workspace__detect_vcs, mcp__plugin_rs-enterprise-agent_rs-workspace__vcs_delta, mcp__plugin_rs-enterprise-agent_rs-workspace__git_sync, mcp__plugin_rs-enterprise-agent_rs-workspace__jira_download, mcp__claude_ai_Atlassian_Rovo__getJiraIssue, Read, Write, Bash, Glob
 ---
 
 > 🔒 Resultados de `db_query`: leer el bloque `pii` y trasladar al usuario `error`, `model_error`,
@@ -133,6 +133,17 @@ SELECT SOLUCION, MAX(FECHA_CORTE) AS ULTIMA
 - Si `--hasta` es anterior a la última entrega → error, no generar.
 
 # PASO 3 — Delta de commits por solución
+
+**Antes del delta, en un workspace Git (`detect_vcs` = git) — OBLIGATORIO:** `git_sync(workspace)` (fetch, nunca pull).
+El delta se calcula sobre la historia LOCAL: si no coincide con el remoto, la entrega no es la del repositorio compartido.
+- `fetch.ok = false` → **parar**. Reportar `fetch.clase` (sin_credencial / credencial_rechazada / sin_respuesta) con su
+  detalle. No calcular el delta con datos que pueden estar desfasados.
+- `behind > 0` (`por_detras` / `divergente`) → **parar y mostrar** `commits_por_detras`: faltan commits del remoto, el
+  delta se quedaría corto. Lo actualiza la persona.
+- `ahead > 0` (`por_delante` / `divergente`) → **parar y mostrar** `commits_por_delante`: el delta incluiría commits que
+  no están publicados (ni revisados en el remoto). Lo decide la persona.
+- ⛔ Nunca resolver la divergencia por cuenta propia (ni pull, ni merge, ni rebase, ni force-push).
+- Solo con `estado = al_dia` se sigue. En SVN no hace falta: el commit llega directo al repositorio.
 
 Por cada solución: `vcs_delta(workspace, desde=<ULTIMA>, hasta=<corte>, ruta=<ruta relativa de la solución>)`.
 

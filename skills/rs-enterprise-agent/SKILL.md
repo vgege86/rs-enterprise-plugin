@@ -94,6 +94,7 @@ En ambos casos avisar: "MCP servido desde `<server_path>` (v`<version>`), no des
 
 **1. Resolver solución** → `mcp__plugin_rs-enterprise-agent_rs-workspace__validate_solution(sln_path)` (fallback `hooks/validate-solution.ps1`).
 **1b. Scope** (una sola vez) → `mcp__plugin_rs-enterprise-agent_rs-workspace__get_scope(sln_path)` → `scope_dirs`, `tipo`, `workspace`. Reenviar a TODAS las etapas.
+**1c. Integración pendiente** (solo Git, una llamada local sin red) → `mcp__plugin_rs-enterprise-agent_rs-workspace__git_sync(workspace, fetch=false)`. Si `integracion_pendiente_de_revision` es true (HEAD es un merge o hay merges sin publicar) → el árbol es el resultado de integrar ramas: aplicar la red de seguridad «Integración» (§ Redes de seguridad). Repetir la misma llamada justo antes de `build`: si la persona ha integrado durante el pipeline, también aplica.
 **2. Planner** → Task `rs-enterprise-agent:rs-editor-planner` (+ `cambio` = texto de la petición). Es **el cerebro**: analiza con acceso al modelo BD y al código, clasifica la tarea contra el índice maestro técnico (tabla tarea→docs), y devuelve el bloque `PLAN` legible + `STAGES` + `READ_DOCS` (docs técnicos que core debe leer + CHECKLIST) + `CONTEXT` + `STATUS`. El pipeline nunca llega a Core sin un `PLAN`. Si el cambio es **complejo** (≥3 ítems, ≥2 proyectos, esquema BD o funcionalidad nueva — criterios en el agente), el planner coloca `plan-check` **justo después** de `core`; en un cambio de un solo ítem localizado lo omite deliberadamente, porque verificar cobertura de un plan de un ítem cuesta tokens y no aporta.
    - `STATUS: NEEDS_INPUT` → resolver con el usuario antes de seguir.
    - ⛔ **Verificar el contrato:** si la respuesta NO contiene un bloque `STAGES`, el planner que ha corrido es de una versión antigua (contrato `SUMMARY`+`STATUS` sin `PLAN`/`STAGES`). Detener y reportar: "planner devolvió contrato antiguo — se está ejecutando una copia obsoleta del agente; revisa `~/.claude/agents/` y ejecuta `/rs-env`". ⛔ Nunca continuar a Core: sin `PLAN` no hay nada que aprobar y el Gate A se saltaría en silencio.
@@ -117,6 +118,7 @@ Control de flujo (vive en el orquestador):
 - **validator** FAIL → `rs-editor-fixer` (+ `ERRORS`, `FILES_CHANGED`) → nuevo `FILES_CHANGED` → volver a validator. Máx **2 ciclos totales** (compartidos con tester). Agotado o `NO SAFE FIX` → detener, escalar, Log `partial`.
 - **tester** `NEEDS_TESTS` → `rs-crear-tests` (+ `FILES_CHANGED`) → reinvocar tester con marca anti-bucle. Advisory: si no compilan los tests, no abortar — continuar y Log `partial` motivo "tests pendientes". `FAIL` → fixer → validator → tester (mismo límite de 2 ciclos).
 - **build** solo si validator PASS + tester OK (o tester no estaba en `STAGES`) + sin dudas abiertas.
+- **Integración** (red de seguridad, paso 1c): `tester` se ejecuta aunque no esté en `STAGES` y `config_semantic_check` debe dar `OK` antes de `build`. `FAIL` (marcadores de conflicto, XML no válido, claves duplicadas) → detener y escalar: ⛔ no lo arregla `fixer` ni ninguna etapa, porque elegir qué valor de configuración gana es una decisión humana. `WARN` (`cambios_divergentes`) → enseñar base/ours/theirs/final (enmascarados) y pedir confirmación antes de `build`.
 - **Red de seguridad db-modeler:** si `core` devuelve `TABLES_TOUCHED` no vacío y `db-modeler` NO estaba en `STAGES` → ejecutarlo igualmente y anotarlo (ver § Redes de seguridad).
 - **Manual técnico (patrón nuevo):** si `core` devuelve `NEW_PATTERN` no vacío, asegurar que `documentar` corre (si no estaba en `STAGES`, ejecutarlo). `documentar` **propone** el cambio al manual de convenciones (`TECNICA_PROPUESTA`) — ⛔ **no se escribe** en `tecnica/`. El orquestador surface la propuesta en el reporte final: `⚠️ Patrón nuevo → propuesta de manual técnico: <fichero/sección/diff>. Confirma para aplicar.` Solo tras "confirmo" del usuario se aplica (turno siguiente).
 - **Configuración de los batch sin centralizar:** si `build` devuelve `BATCH_CONFIG` no vacío, el workspace sigue con un `app.config` por proyecto en lugar de `Batch\App.Batch.config` + `Batch\Directory.Build.targets` — de ahí salen los bindingRedirects desalineados (`FileLoadException` → `StackOverflow`) y los `*.dll.config` huérfanos. Mismo idioma que `NEW_PATTERN`: la etapa **propone**, ⛔ **no escribe**. El orquestador surface en el reporte final: `⚠️ Batch sin configuración centralizada → propuesta: centralizar N proyecto(s) (M excepción(es) se conservan). Confirma para aplicar.` Solo tras "confirmo" se ejecuta `.\hooks\batch-centralizar.ps1 "<workspace>" -Aplicar` (turno siguiente), y después hay que recompilar. Convención: `references/batch-config.md`.
@@ -124,7 +126,7 @@ Control de flujo (vive en el orquestador):
 ## Redes de seguridad sobre `STAGES`
 
 El orquestador **no re-decide** qué etapas corren: ejecuta la lista del Planner. Hay exactamente
-**tres** excepciones, todas de la misma forma —una señal empírica que el Planner no podía conocer
+**cuatro** excepciones, todas de la misma forma —una señal empírica que el Planner no podía conocer
 al planificar obliga a añadir una etapa que omitió— y todas se **anotan** en el reporte final:
 
 | Señal | Etapa que se añade | Por qué no bastaba el plan |
@@ -132,6 +134,7 @@ al planificar obliga a añadir una etapa que omitió— y todas se **anotan** en
 | `core` devuelve `FILES_CHANGED` de ≥3 ficheros o ≥2 proyectos | `plan-check` (antes de validator) | El tamaño real del cambio solo se conoce al escribirlo: el planner lo clasificó simple y no lo era |
 | `core` devuelve `TABLES_TOUCHED` no vacío | `db-modeler` | Qué tablas se tocan solo se sabe al escribir el código |
 | `core` devuelve `NEW_PATTERN` no vacío | `documentar` | Que el patrón sea nuevo se descubre implementándolo |
+| `git_sync(fetch=false).integracion_pendiente_de_revision` (paso 1c o antes de `build`) | `tester` sobre el árbol integrado + `config_semantic_check(workspace)` antes de `build` | Un merge sin conflictos textuales puede romper en conjunto: los tests de cada rama no prueban el resultado, y dos ramas pueden dejar la misma clave de `Web.config`/`XMLConfig.xml` duplicada o con valores distintos |
 
 ⛔ Añadir una etapa **fuera de esta tabla** no es una red de seguridad, es re-planificar. Si el
 resultado de una etapa sugiere que falta algo más, parar y escalar al usuario.
@@ -166,6 +169,8 @@ Hooks → `<plugin_root>/references/hooks.md`. MCP rs-workspace (preferente) →
 # Detección de VCS (SVN / Git)
 
 El workspace puede estar bajo SVN o Git — nunca asumir cuál. Antes de cualquier modo que toque control de versiones (Diff, Commit, Historial), llamar `mcp__plugin_rs-enterprise-agent_rs-workspace__detect_vcs(workspace)` → `"svn"` | `"git"` | `"none"`. Los subagentes `rs-diff` y `rs-commit` ramifican internamente según el motor; misma forma de salida en ambos (solo cambia qué representa `revision`: nº de revisión SVN vs hash Git). Los repos Git mantienen la convención de carpetas de SVN.
+
+Git: las operaciones de red (fetch, push, borrar rama remota) van **solo** por las tools `git_sync`, `git_push` y `git_branch_cleanup`: sin interacción, con timeout y con el fallo clasificado (sin_credencial / credencial_rechazada / sin_respuesta). ⛔ No lanzar `git fetch/pull/push` por Bash. Ante un fallo de autenticación → `git_auth_diagnose`, nunca suponer "token caducado". Reglas completas: `<plugin_root>/references/git.md`.
 
 # Modos directos
 

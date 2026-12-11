@@ -7,7 +7,7 @@ Plugin de Claude Code para desarrollo C# en soluciones **uCollect / RS**. Combin
 
 Todo respeta el **scope de la .sln activa**, la arquitectura por capas uCollect y las convenciones RS.
 
-> Versión actual: **3.32.0** — ver `CHANGELOG.md` para el detalle por versión.
+> Versión actual: **3.33.0** — ver `CHANGELOG.md` para el detalle por versión.
 
 ---
 
@@ -295,7 +295,7 @@ Solo lectura, no modifican nada. Sirven para entender riesgo antes de tocar.
 | Comando | Qué hace |
 |---------|----------|
 | `/rs-diff [Solution.sln]` ⚡ | Cambios pendientes de commit, agrupados por solución/proyecto. |
-| `/rs-commit <Solution>.sln` 🔷 | Filtro de scope + diff + mensaje de commit sugerido. **Confirmación explícita** antes de ejecutar. En Git, `commit` y `push` se confirman por separado. |
+| `/rs-commit <Solution>.sln` 🔷 | Filtro de scope + diff (enmascarado en `.config`) + mensaje de commit sugerido. **Confirmación explícita** antes de ejecutar. En Git, `commit` y `push` se confirman por separado; antes del push hace fetch y, si la rama ha divergido o va por detrás, se para y la enseña (nunca la resuelve ni hace force-push). Las órdenes de red nunca se quedan esperando credenciales: fallan con la causa clasificada. Ver `references/git.md`. |
 | `/rs-deshacer <Solution>.sln` 🔷 | Revierte los cambios **pendientes** del último cambio del pipeline a su estado versionado. ⛔ Gate de confirmación. No toca commits ya hechos ni la BD. |
 | `/rs-historial [Solution.sln] [N]` ⚡ | Historial de ejecuciones del pipeline y commits. Ej: `/rs-historial RSProcIN.sln 5` |
 | `/rs-validar-req "<req>" --rev <r> [--sln <S>] [--session]` 🟣 | Valida si los commits implementan lo requerido. Detecta tests faltantes. `--rev` = revisión SVN o hash Git (coma para varios); `--session` incluye el transcript de la sesión. |
@@ -335,7 +335,7 @@ Solo lectura, no modifican nada. Sirven para entender riesgo antes de tocar.
 | Comando | Qué hace |
 |---------|----------|
 | `/rs-init` 🔷 | Bootstrap de un workspace nuevo: crea `.rs-databases.json` (o migra `XMLConfig.xml`), el andamiaje de docs y el primer `model.json`. ⛔ Nunca sobrescribe. |
-| `/rs-env [workspace]` ⚡ | Valida los **requisitos del servidor MCP** (Python en el PATH + paquete `mcp` de la línea 1.x) y después `.rs-databases.json`, ruta AIS, dotnet, SVN/Git, modelo BD y docs agentic. Los requisitos se comprueban con PowerShell puro, sin pasar por el MCP — que es justo lo que está muerto cuando faltan —, y si falta el paquete `mcp` ofrece instalarlo previa confirmación. |
+| `/rs-env [workspace]` ⚡ | Valida los **requisitos del servidor MCP** (Python en el PATH + paquete `mcp` de la línea 1.x) y después `.rs-databases.json`, ruta AIS, dotnet, SVN/Git (y el protocolo de los remotos: avisa si uno apunta por `https://` a un host declarado solo SSH en `RS_GIT_SSH_HOSTS`, con la orden exacta, sin cambiar nada), modelo BD y docs agentic. Los requisitos se comprueban con PowerShell puro, sin pasar por el MCP — que es justo lo que está muerto cuando faltan —, y si falta el paquete `mcp` ofrece instalarlo previa confirmación. |
 | `/rs-pii [status\|bootstrap\|audit\|enforce\|off]` 🔷 | Protección de datos personales en consultas a BD: estado (`status`), inventario de columnas afectadas (`bootstrap`), y cambio de modo (`audit`/`enforce`/`off`). `enforce` registra las guardas `PreToolUse` en la configuración personal de Claude Code, previa confirmación. Ver `docs/proteccion-pii-consultas-bd.md`. |
 | `/rs-stats [solution]` ⚡ | Estadísticas del historial de ejecuciones: total ejecuciones, tasa de éxito, top soluciones, por desarrollador, agentes más usados, tendencia 7 días. |
 | `/rs-dashboard` ⚡ | Dashboard HTML autónomo del historial de ejecuciones (KPIs, estados, top soluciones, por desarrollador, tendencia), tema claro/oscuro. Versión visual de `/rs-stats`. |
@@ -517,9 +517,9 @@ No necesitas esto para usar el plugin, pero explica cómo funciona.
 
 ### MCP Server
 
-Servidor local `mcp/rs-workspace-server.py` (FastMCP) con **51 tools** que envuelven la lógica del plugin. Preferente sobre los hooks — más eficiente en tokens, con caché en memoria y disco.
+Servidor local `mcp/rs-workspace-server.py` (FastMCP) con **58 tools** que envuelven la lógica del plugin. Preferente sobre los hooks — más eficiente en tokens, con caché en memoria y disco.
 
-Desde la 3.30.0 las tools viven en `scripts/rs_core.py` y el servidor solo las registra. Las mismas 51 se pueden usar **por línea de comandos**, con la misma salida y sin el paquete `mcp`, con la CLI `scripts/rs.py`: vía de respaldo cuando el servidor no arranca, y útil a mano o en la CI.
+Desde la 3.30.0 las tools viven en `scripts/rs_core.py` y el servidor solo las registra. Las mismas 58 se pueden usar **por línea de comandos**, con la misma salida y sin el paquete `mcp`, con la CLI `scripts/rs.py`: vía de respaldo cuando el servidor no arranca, y útil a mano o en la CI.
 
 ```
 python scripts/rs.py list                       # herramientas
@@ -629,10 +629,10 @@ skills/           rs-enterprise-agent (pipeline + modos) · rs-plugin-dev · rs-
 agents/           51 subagentes: pipeline y modos directos
 commands/         50 definiciones de slash commands
 hooks/            scripts PowerShell (build, SVN/Git, BD, análisis, trigger)
-mcp/              servidor MCP: registra las 51 tools de scripts/rs_core.py
+mcp/              servidor MCP: registra las 58 tools de scripts/rs_core.py
 references/       documentación de referencia (carga bajo demanda)
 docs/             plugin-architecture.md (fuente canónica) + manual-usuario/ (fuente del Word)
-scripts/          rs_core.py (las 51 tools) · rs.py (CLI) · utilidades python (render-erd, render-dashboard, export-dmd…)
+scripts/          rs_core.py (las 58 tools) · rs_git.py (capa Git de red) · rs.py (CLI) · utilidades python (render-erd, render-dashboard, export-dmd…)
 runner/           runner.ps1 — ejecutor de builds (Stop hook)
 tests/            suite de tests del plugin (pytest + Pester)
 executions/       history/<desarrollador>.json — historial de ejecuciones (uno por desarrollador; history.json = histórico anterior a 3.27.0)

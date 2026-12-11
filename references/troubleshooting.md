@@ -319,6 +319,27 @@ Solución:
 
 ---
 
+## Git: push/fetch falla con 401 o "Authentication failed" (o se queda colgado)
+
+Síntomas: `fatal: Authentication failed`, `HTTP Basic: Access denied`, `could not read Username`,
+o una orden de red que no termina nunca.
+
+- Las tools Git del plugin (`git_sync`, `git_push`, `git_branch_cleanup`) nunca se cuelgan: sin
+  prompts, sin askpass, sin diálogos del Credential Manager, ssh en BatchMode y timeout duro. El
+  resultado trae `clase`: `sin_credencial` (a), `credencial_rechazada` (b) o `sin_respuesta` (c).
+- ⛔ No concluir «token caducado» de entrada: `git_auth_diagnose(workspace)` prueba la API, los
+  scopes, el access_level y `info/refs` con cuatro formas de presentar el PAT, en dos repos. Si la
+  API acepta el token y Git sobre HTTPS no, la causa es del servidor: usar SSH.
+- Hosts donde Git solo funciona por SSH: declararlos en `RS_GIT_SSH_HOSTS` (por máquina). `/rs-env`
+  avisa de los remotos `https://` hacia ellos con la orden exacta de `git remote set-url`.
+- ⛔ Nunca meter el token en la URL del remoto para «arreglarlo»: queda en claro en `.git/config`.
+- Desde Git Bash, `cmdkey /list` necesita `MSYS2_ARG_CONV_EXCL='*'`; su salida lleva credenciales:
+  no pegarla sin enmascarar.
+
+Detalle: `references/git.md`.
+
+---
+
 ## Un hook falla con error de sintaxis en una línea que está bien escrita
 
 Síntomas: `Token '$(' inesperado en la expresión o la instrucción`, `Falta la cadena en el

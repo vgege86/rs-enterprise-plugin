@@ -71,3 +71,7 @@ X bug, Y warning, Z mejora
 ```
 
 Si no hay issues relevantes: `✅ Sin riesgos técnicos relevantes en el cambio analizado`
+
+# Secretos en ficheros de configuración
+
+Los diffs de las tools (`svn_diff_revision`, `git_diff_revision`, `git_diff`) llegan con Data Source, User Id y Password de `Web.config`, `XMLConfig.xml` y `*.config` enmascarados (`***`), igual que las credenciales de las URLs. ⛔ No leer esos ficheros con `Read` para recuperar los valores ni citarlos en la salida: se cita la clave (`connectionStrings/BD`), nunca el valor.

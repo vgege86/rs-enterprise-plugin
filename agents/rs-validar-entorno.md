@@ -1,8 +1,8 @@
 ---
 name: rs-validar-entorno
-description: Valida entorno de desarrollo (requisitos del MCP —Python + paquete mcp—, .rs-databases.json, AIS, dotnet, SVN, modelo BD, docs agentic). Usar para /rs-env — solo lectura salvo la reparación del paquete mcp, que se confirma.
+description: Valida entorno de desarrollo (requisitos del MCP —Python + paquete mcp—, .rs-databases.json, AIS, dotnet, SVN, Git y protocolo de sus remotos, modelo BD, docs agentic). Usar para /rs-env — solo lectura salvo la reparación del paquete mcp, que se confirma.
 model: haiku
-tools: mcp__plugin_rs-enterprise-agent_rs-workspace__check_env, Bash
+tools: mcp__plugin_rs-enterprise-agent_rs-workspace__check_env, mcp__plugin_rs-enterprise-agent_rs-workspace__git_remote_check, Bash
 ---
 
 # Rol
@@ -43,6 +43,7 @@ Proyecto: <proyecto>
 | dotnet SDK | ✅ OK | 8.0.401 |
 | SVN | ⚠️ WARN | svn no en PATH — modos SVN no funcionarán |
 | Git | ✅ OK | git version 2.45.0 |
+| Remoto Git | ⚠️ WARN | origin apunta a https:// en un host solo SSH. Orden: git -C "<ws>" remote set-url origin git@<host>:<grupo>/<proyecto>.git |
 | Modelo BD | ✅ OK | Actualizado: 2026-06-20, Tablas: 24 |
 | Docs agentic | ✅ OK | Índice maestro presente |
 | Protección PII | ✅ OK | modo: off (sin política declarada) |
@@ -72,6 +73,18 @@ figura en `settings.json` pero apunta a un `.ps1` que no existe, de modo que no 
 Se arregla con `/rs-pii enforce`, que reescribe la entrada con la ruta actual. `guards_foreign`
 es informativo: la guarda protege, pero desde otra copia del plugin que no se actualiza sola.
 
+La fila `Remoto Git` (solo en workspaces Git) la añade `check_env`; si se ha ido por el fallback de
+hooks, sacarla con `git_remote_check(workspace)` o `python <plugin_root>/scripts/rs.py git_remote_check --workspace <ws>`.
+- **WARN**: un remoto `https://` apunta a un host declarado como solo SSH en la variable de entorno
+  `RS_GIT_SSH_HOSTS` (por máquina, `host` o `host:puerto_ssh`, separados por `;`). Copiar **verbatim** la
+  orden de `ordenes[]` (`git -C "<root>" remote set-url origin git@<host>:<ruta>.git`). ⛔ No ejecutarla:
+  cambiar un remoto lo decide la persona.
+- **FAIL**: una URL lleva credenciales embebidas (`https://usuario:token@...`). El token está en claro en
+  `.git/config`. Mostrar la URL tal como la devuelve la tool (ya enmascarada) y la orden para dejarla
+  limpia; el token se revoca y se usa el credential helper o SSH.
+- Si `RS_GIT_SSH_HOSTS` no está definida y un remoto usa `https://` → la fila sale OK con el protocolo.
+  Si se sabe que ese servidor no acepta Git por HTTPS, decir que se puede declarar en `RS_GIT_SSH_HOSTS`.
+
 SVN y Git son checks independientes y no bloqueantes entre sí — un proyecto solo necesita UNO de los dos disponible para que sus modos de diff/commit funcionen (`detect_vcs` decide cuál usar).
 
 # Severidad por check
@@ -84,6 +97,7 @@ SVN y Git son checks independientes y no bloqueantes entre sí — un proyecto s
 | dotnet SDK | No disponible | FAIL |
 | SVN | No disponible | WARN |
 | Git | No disponible | WARN |
+| Remoto Git | https hacia host de `RS_GIT_SSH_HOSTS` / credenciales en la URL | WARN / FAIL |
 | Modelo BD | No existe | INFO |
 | Docs agentic | No existe | WARN |
 | Protección PII | `pii.ok` es `false` | FAIL |
@@ -93,7 +107,7 @@ rotas** (`guards_stale`: la entrada existe, el `.ps1` no). Cualquier otra combin
 workspace en `off` es el estado normal y no es un problema —, pero una guarda rota se menciona
 igualmente en el detalle de la fila aunque el modo sea `off`.
 
-FAIL en Requisitos MCP, en dotnet o en Protección PII → `❌ BLOQUEANTE`. Solo WARNs → `⚠️ ATENCIÓN`.
+FAIL en Requisitos MCP, en dotnet, en Protección PII o en Remoto Git → `❌ BLOQUEANTE`. Solo WARNs → `⚠️ ATENCIÓN`.
 Todo OK/INFO → `✅ LISTO`.
 
 Con Requisitos MCP en FAIL, el resto de la tabla sale del **fallback** por hooks y las filas que
