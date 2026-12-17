@@ -1,5 +1,71 @@
 # RS Enterprise Agent — Changelog
 
+## 3.34.0 — 2026-12-17
+
+### El orquestador reconoce las soluciones `.slnx`
+
+`.slnx` es el formato XML de solución de Visual Studio 2022 17.13+ (`<Solution><Project Path="..."/></Solution>`).
+El plugin no lo veía:
+
+- **Disparador**: `hooks/skill-trigger.ps1` buscaba `\.sln\b`, que no casa con `X.slnx` (tras `sln` viene
+  una letra: no hay límite de palabra). Ahora `\.slnx?\b`. La descripción de la skill y de `plugin.json`,
+  el comando `/rs-enterprise-agent` y el patrón del pipeline (`X.slnx - cambio`) lo nombran.
+- **Resolución de la solución** (`SKILL.md`): busca `<Solución>.sln` y `<Solución>.slnx`; si existen las
+  dos con el mismo nombre, pregunta cuál usar en vez de elegir sola.
+- **Lectura de proyectos única** (`hooks/lib-sln.ps1`, nueva): cada hook tenía su regex sobre el `.sln` de
+  texto y con un `.slnx` salían 0 proyectos — scope vacío y `compile_check`/`run_tests` sin compilador.
+  La usan `parse-sln` (devuelve `sln_format`), `lib-msbuild`, `test-runner-check`, `scan-aspx` y
+  `map-dependencies` (que además encuentra los `.slnx`).
+- **Versiones**: un `.slnx` solo lo abren MSBuild 17.13+ y el SDK de .NET 9.0.200+. Con uno anterior,
+  `compile_check`/`run_tests` devuelven `builder_error`/`runner_error` (entorno, no fallo del código).
+- Fuera de alcance: los hooks de entrega (`batch-build`, `installer-batch`, `actualizador-build`)
+  siguen construyendo `Batch\Soluciones\<nombre>.sln`.
+- Tests `tests/Sln.Tests.ps1`: mismos proyectos en `.sln` y `.slnx`, `DisplayName`, rutas con `..`,
+  `.slnx` mal formado, umbrales de versión, `parse-sln` con instalador y el disparador.
+
+## 3.33.0 — 2026-12-11
+
+### Capa Git adaptada a cómo se usa en el entorno real
+
+Hasta ahora la única operación Git de red del plugin era el `git push` que `rs-commit` lanzaba por
+Bash: sin timeout, sin desactivar los prompts de credenciales y sin mirar antes el remoto. Con un
+Credential Manager o un ssh con passphrase, la orden podía quedarse esperando un diálogo que nadie
+veía, y un 401 se interpretaba por defecto como «token caducado».
+
+- **Órdenes de red sin interacción y clasificadas** (`scripts/rs_git.py`): `GIT_TERMINAL_PROMPT=0`,
+  askpass neutralizado, `GCM_INTERACTIVE=never`, ssh en `BatchMode` (o `-batch` para plink /
+  TortoiseGitPlink), timeout duro con muerte del árbol de procesos. Todo fallo sale clasificado:
+  `sin_credencial` (a), `credencial_rechazada` (b), `sin_respuesta` (c) u `otro`.
+- **Tools nuevas** (de 51 a 58): `git_sync` (fetch + ahead/behind + divergencia + merges pendientes
+  de revisar), `git_push` (repite el fetch, se niega si va por detrás o diverge, sin forma de forzar),
+  `git_diff` (diff enmascarado por lista explícita), `git_remote_check`, `git_auth_diagnose`,
+  `git_branch_cleanup` y `config_semantic_check`.
+- **Diagnóstico de autenticación** (`git_auth_diagnose`): ls-remote → API `/user` → scopes y
+  caducidad del PAT → access_level → `info/refs` con usuario+PAT, oauth2+PAT, Bearer y PRIVATE-TOKEN
+  → otro repo del servidor. Si la API acepta el token y Git sobre HTTPS no, la conclusión es «causa
+  del servidor», no «token caducado». El token nunca aparece en la salida.
+- **`/rs-env`**: fila nueva «Remoto Git». WARN si un remoto `https://` apunta a un host declarado
+  solo SSH en `RS_GIT_SSH_HOSTS` (variable por máquina: el plugin no lleva hosts de cliente), con
+  la orden exacta de `git remote set-url`; FAIL si una URL lleva el token embebido. No cambia nada.
+- **`rs-commit`**: `git_sync` antes de proponer el push; divergencia → para y la enseña; push por
+  `git_push`; diffs con `git_diff`; borrado de la rama tras integrar con `git branch -d` (nunca `-D`)
+  y la rama remota como paso aparte con confirmación explícita (`git_branch_cleanup`).
+- **`rs-actualizador`**: en Git, `git_sync` antes del delta de entrega; solo sigue si la rama está
+  al día con el remoto.
+- **`rs-review`**: modo post-integración (HEAD es un merge o hay merges sin publicar): repite
+  `compile_check` y `run_tests` sobre el árbol integrado y ejecuta `config_semantic_check`
+  (marcadores de conflicto, XML no válido, claves duplicadas, misma clave cambiada distinto en cada
+  rama). El pipeline aplica la misma red de seguridad antes de `build`.
+- **Secretos**: los diffs de `Web.config`, `XMLConfig.xml` y `*.config` (`git_diff`,
+  `git_diff_revision`, `svn_diff_revision`) salen con Data Source, User Id y Password enmascarados;
+  las credenciales en URLs y la salida de un credential helper, también.
+- **Windows**: `detect_vcs` devuelve `real_root`, `git_dir`, `git_common_dir` e `is_worktree`
+  calculados tras resolver unidades mapeadas y `subst`; `MSYS2_ARG_CONV_EXCL='*'` documentado para
+  `cmdkey /list` desde Git Bash. AgendaWeb (MSBuild de VS + `vstest.console.exe`) ya estaba cubierto
+  por la autodetección de `compile_check`/`run_tests` (3.21.0).
+- Guía nueva `references/git.md`; tests `tests/test_rs_git.py` con repos git reales, servidores HTTP
+  locales (401, servidor mudo para el timeout, puerto cerrado) y un GitLab simulado.
+
 ## 3.32.0 — 2026-12-02
 
 ### El `history.json` común seguía cambiando: lo escribía una copia antigua del plugin

@@ -53,7 +53,7 @@ def test_list_enumera_todas_las_herramientas_del_nucleo():
     assert codigo == 0
     nombres = [t["name"] for t in json.loads(salida)]
     assert nombres == list(core.TOOLS)
-    assert len(nombres) == 51
+    assert len(nombres) == 58
 
 
 def test_help_muestra_parametros_con_obligatoriedad_y_defecto():

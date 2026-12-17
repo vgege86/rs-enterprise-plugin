@@ -488,7 +488,7 @@ comporta.
 
 ### El servidor MCP
 
-Un servidor local con **51 herramientas** que envuelven la lógica del plugin. Es la vía preferente
+Un servidor local con **58 herramientas** que envuelven la lógica del plugin. Es la vía preferente
 frente a los scripts: más eficiente en tokens, con caché en memoria y en disco.
 
 Su diseño protege la conversación de saturarse:

@@ -1,10 +1,11 @@
 ﻿<#
 .SYNOPSIS
-    Parsea un archivo .sln y devuelve scope, tipo y metadata como JSON.
+    Parsea una solución (.sln o .slnx) y devuelve scope, tipo y metadata como JSON.
     Elimina la necesidad de que el LLM lea y parsee el .sln manualmente.
 
 .PARAMETER SlnPath
-    Ruta completa al archivo .sln
+    Ruta completa a la solución (.sln de texto o .slnx XML). Los proyectos se leen con
+    hooks\lib-sln.ps1, común a todos los hooks.
 
 .EXAMPLE
     .\parse-sln.ps1 "C:\SVN\RS\<Proyecto>\trunk\Batch\Soluciones\RSProcIN.sln"
@@ -24,19 +25,22 @@ if (-not (Test-Path $SlnPath)) {
 
 $slnFile  = Get-Item $SlnPath
 $slnDir   = $slnFile.DirectoryName
-$slnName  = $slnFile.BaseName   # sin .sln
-$content  = Get-Content $SlnPath -Encoding UTF8
+$slnName  = $slnFile.BaseName   # sin .sln / .slnx
+
+. (Join-Path $PSScriptRoot "lib-sln.ps1")
+try {
+    $entradas = @(Get-RsSolucionEntradas -SlnPath $SlnPath)
+} catch {
+    @{ error = "No se pudo leer la solución ${SlnPath}: $($_.Exception.Message)" } | ConvertTo-Json
+    exit 1
+}
 
 # Detectar proyecto instalador (Visual Studio Setup Project .vdproj). Un .sln que empaqueta un
 # instalador es una solución "Servicio" (ej. servicio Windows con su instalador), no Batch/Online.
 # El .vdproj NO lo compila MSBuild → el build lo hace con devenv (ver agents/rs-editor-build.md).
 $installerVdproj = $null
-foreach ($line in $content) {
-    if ($line -match 'Project\([^)]+\)\s*=\s*"[^"]+",\s*"([^"]+\.vdproj)"') {
-        $installerVdproj = [System.IO.Path]::GetFullPath((Join-Path $slnDir ($Matches[1].Trim().Replace('/', '\'))))
-        break
-    }
-}
+$vdproj = @($entradas | Where-Object { $_.ext -eq '.vdproj' }) | Select-Object -First 1
+if ($vdproj) { $installerVdproj = $vdproj.path }
 
 # Inferir tipo desde nombre y ruta. 'Servicio' = solución instalable (lleva .vdproj), típicamente
 # un servicio Windows .NET Framework construido con MSBuild (código) + devenv (instalador).
@@ -50,18 +54,11 @@ $tipo = if ($slnName -match '^RSProc') { 'Batch' }
 $projectDirs = @()
 $projects    = @()
 
-foreach ($line in $content) {
-    if ($line -match 'Project\([^)]+\)\s*=\s*"([^"]+)",\s*"([^"]+\.csproj)"') {
-        $projName    = $Matches[1].Trim()
-        $projRelPath = $Matches[2].Trim().Replace('/', '\')
-        # GetFullPath normaliza "..\" — Join-Path solo concatena literal y deja rutas como
-        # "Soluciones\..\Negocio\X" sin resolver, rompiendo a herramientas downstream que
-        # esperan una ruta absoluta limpia (ej. búsquedas de código, Test-Path).
-        $projDir     = [System.IO.Path]::GetFullPath((Join-Path $slnDir (Split-Path $projRelPath -Parent)))
-        $projCsproj  = [System.IO.Path]::GetFullPath((Join-Path $slnDir $projRelPath))
-        $projectDirs += $projDir
-        $projects    += @{ name = $projName; csproj = $projCsproj; dir = $projDir }
-    }
+# Rutas ya absolutas y normalizadas por lib-sln.ps1 (GetFullPath resuelve los "..\").
+foreach ($e in @($entradas | Where-Object { $_.ext -eq '.csproj' })) {
+    $projDir      = Split-Path $e.path -Parent
+    $projectDirs += $projDir
+    $projects    += @{ name = $e.name; csproj = $e.path; dir = $projDir }
 }
 
 # Inferir workspace (dos niveles arriba de la .sln si está en Batch\Soluciones\ o OnLine\Soluciones\)
@@ -86,6 +83,7 @@ elseif ($SlnPath -match '(?i)\\trunk\\') {
     solution   = $slnName
     sln_path   = $SlnPath
     sln_dir    = $slnDir
+    sln_format = $(if ($slnFile.Extension -ieq '.slnx') { 'slnx' } else { 'sln' })
     tipo       = $tipo
     workspace  = $workspace
     scope_dirs = $projectDirs

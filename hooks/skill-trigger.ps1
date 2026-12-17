@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Hook UserPromptSubmit: si el prompt menciona una .sln (o solución RS) en un workspace RS,
+    Hook UserPromptSubmit: si el prompt menciona una solución .sln o .slnx en un workspace RS,
     inyecta un recordatorio para invocar la skill rs-enterprise-agent.
     Registro en ~/.claude/settings.json → hooks.UserPromptSubmit.
 #>
@@ -28,7 +28,8 @@ if ($env:RS_WORKSPACE_MATCH) {
 }
 if (-not $esWorkspaceRS) { exit 0 }
 
-# Solo por .sln explícita.
+# Solo por solución explícita: .sln o .slnx (formato XML de Visual Studio 2022 17.13+).
+# ⛔ `\.sln\b` NO casa con 'X.slnx' (tras 'sln' viene una letra: no hay límite de palabra).
 #
 # El disparo por '^/rs-' que había aquí sobraba y desde 3.13.0 además estorba: cuando el usuario
 # escribe un comando, Claude Code ya carga commands/rs-<x>.md, que dice literalmente a qué
@@ -37,7 +38,7 @@ if (-not $esWorkspaceRS) { exit 0 }
 # que no resuelven ruta declaran lo contrario ("⛔ Self-contained — do NOT invoke the skill",
 # ~7k tokens de SKILL.md que no aportan nada a un despacho mecánico). Inyectar aquí un
 # "OBLIGATORIO invocar la skill" para todo /rs-* pisaba esa decisión y contradecía al comando.
-if ($prompt -match '(?i)\b[\w.-]+\.sln\b') {
-    Write-Output "El mensaje menciona una solución .sln en un workspace uCollect/RS. OBLIGATORIO: invocar la skill 'rs-enterprise-agent' (tool Skill) ANTES de cualquier otra acción. Patrón 'Solucion.sln - cambio' = pipeline completo; auditoría/ERD/idiomas/commit/etc. = modo directo correspondiente de la skill."
+if ($prompt -match '(?i)\b[\w.-]+\.slnx?\b') {
+    Write-Output "El mensaje menciona una solución (.sln/.slnx) en un workspace uCollect/RS. OBLIGATORIO: invocar la skill 'rs-enterprise-agent' (tool Skill) ANTES de cualquier otra acción. Patrón 'Solucion.sln - cambio' o 'Solucion.slnx - cambio' = pipeline completo; auditoría/ERD/idiomas/commit/etc. = modo directo correspondiente de la skill."
 }
 exit 0

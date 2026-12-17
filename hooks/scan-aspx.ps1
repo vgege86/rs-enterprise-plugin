@@ -30,13 +30,12 @@ if ($ScopeDirs) {
     if (-not (Test-Path $SlnPath)) {
         @{ error = "Solución no encontrada: $SlnPath" } | ConvertTo-Json; exit 1
     }
-    $slnDir  = Split-Path $SlnPath -Parent
-    $content = Get-Content $SlnPath -Encoding UTF8
-    foreach ($line in $content) {
-        if ($line -match '"([^"]+\.csproj)"') {
-            $rel = $Matches[1].Replace('/', '\')
-            $dirs += Split-Path (Join-Path $slnDir $rel) -Parent
-        }
+    # .sln o .slnx: lib-sln.ps1.
+    . (Join-Path $PSScriptRoot "lib-sln.ps1")
+    try { $entradasSln = @(Get-RsSolucionEntradas -SlnPath $SlnPath) }
+    catch { @{ error = "No se pudo leer la solución ${SlnPath}: $($_.Exception.Message)" } | ConvertTo-Json; exit 1 }
+    foreach ($e in @($entradasSln | Where-Object { $_.ext -eq '.csproj' })) {
+        $dirs += Split-Path $e.path -Parent
     }
 } else {
     @{ error = "Proporcionar SlnPath o ScopeDirs" } | ConvertTo-Json; exit 1

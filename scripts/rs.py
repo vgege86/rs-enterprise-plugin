@@ -1,5 +1,5 @@
 """
-rs — CLI de las herramientas rs-workspace (las mismas 51 que expone el servidor MCP).
+rs — CLI de las herramientas rs-workspace (las mismas 58 que expone el servidor MCP).
 
 Misma implementacion que el MCP (scripts/rs_core.py) y misma salida: el JSON que recibiria el
 agente. No necesita el paquete `mcp`, asi que sirve tambien cuando el servidor MCP no arranca.

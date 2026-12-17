@@ -16,6 +16,7 @@ param(
 
 
 $OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8
+. (Join-Path $PSScriptRoot "lib-sln.ps1")
 $ErrorActionPreference = "Continue"
 
 # Buscar todas las .sln bajo Batch\Soluciones y OnLine\Soluciones
@@ -31,7 +32,11 @@ $searchDirs = @(
 $slnFiles = @()
 foreach ($dir in $searchDirs) {
     if (Test-Path $dir) {
-        $found = Get-ChildItem $dir -Filter "*.sln" -Recurse -Depth 3 -ErrorAction SilentlyContinue
+        # .sln y .slnx. -Filter "*.sln" no sirve para los dos: en Windows el comodín con extensión de
+        # tres letras también casa con extensiones más largas (nombres 8.3) y en Linux no; se filtra
+        # por extensión exacta.
+        $found = Get-ChildItem $dir -Filter "*.sln*" -File -Recurse -Depth 3 -ErrorAction SilentlyContinue |
+                 Where-Object { Test-RsRutaSolucion $_.FullName }
         foreach ($f in $found) {
             if ($f.FullName -notmatch '\\(bin|obj|\.vs|packages)\\') { $slnFiles += $f }
         }
@@ -39,22 +44,16 @@ foreach ($dir in $searchDirs) {
 }
 
 if ($slnFiles.Count -eq 0) {
-    @{ success = $false; error = "No se encontraron archivos .sln bajo $Workspace" } | ConvertTo-Json; exit 1
+    @{ success = $false; error = "No se encontraron soluciones (.sln/.slnx) bajo $Workspace" } | ConvertTo-Json; exit 1
 }
 
 # Parsear cada .sln: extraer proyectos
 function Get-SlnProjects([string]$slnPath) {
+    # .sln o .slnx: lib-sln.ps1. Una solución ilegible no aporta proyectos (no tumba el mapa).
     $projects = @()
-    $lines = Get-Content $slnPath -Encoding UTF8 -ErrorAction SilentlyContinue
-    foreach ($line in $lines) {
-        # Project("{...}") = "NombreProyecto", "ruta\relativa\proyecto.csproj", "{GUID}"
-        if ($line -match 'Project\("[^"]+"\)\s*=\s*"([^"]+)"\s*,\s*"([^"]+\.csproj)"') {
-            $projects += [PSCustomObject]@{
-                name    = $Matches[1].Trim()
-                relPath = $Matches[2].Trim().Replace("/","\")
-                absPath = [System.IO.Path]::GetFullPath((Join-Path (Split-Path $slnPath -Parent) $Matches[2].Trim().Replace("/","\")))
-            }
-        }
+    try { $entradas = @(Get-RsSolucionEntradas -SlnPath $slnPath) } catch { $entradas = @() }
+    foreach ($e in @($entradas | Where-Object { $_.ext -eq '.csproj' })) {
+        $projects += [PSCustomObject]@{ name = $e.name; relPath = $e.rel; absPath = $e.path }
     }
     return $projects
 }

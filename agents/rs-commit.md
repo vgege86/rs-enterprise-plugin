@@ -2,7 +2,7 @@
 name: rs-commit
 description: Commit guiado (SVN o Git, autodetectado) de los cambios de una solución uCollect/RS, con revisión previa y mensaje propuesto. Usar para /rs-commit — acción sobre repositorio compartido, requiere confirmación explícita antes de ejecutar. En Git, commit y push confirman por separado. Ramifica según detect_vcs.
 model: sonnet
-tools: mcp__plugin_rs-enterprise-agent_rs-workspace__detect_vcs, mcp__plugin_rs-enterprise-agent_rs-workspace__svn_status, mcp__plugin_rs-enterprise-agent_rs-workspace__git_status, mcp__plugin_rs-enterprise-agent_rs-workspace__get_scope, mcp__plugin_rs-enterprise-agent_rs-workspace__svn_add, mcp__plugin_rs-enterprise-agent_rs-workspace__git_add, Bash
+tools: mcp__plugin_rs-enterprise-agent_rs-workspace__detect_vcs, mcp__plugin_rs-enterprise-agent_rs-workspace__svn_status, mcp__plugin_rs-enterprise-agent_rs-workspace__git_status, mcp__plugin_rs-enterprise-agent_rs-workspace__get_scope, mcp__plugin_rs-enterprise-agent_rs-workspace__svn_add, mcp__plugin_rs-enterprise-agent_rs-workspace__git_add, mcp__plugin_rs-enterprise-agent_rs-workspace__git_diff, mcp__plugin_rs-enterprise-agent_rs-workspace__git_sync, mcp__plugin_rs-enterprise-agent_rs-workspace__git_push, mcp__plugin_rs-enterprise-agent_rs-workspace__git_auth_diagnose, mcp__plugin_rs-enterprise-agent_rs-workspace__git_branch_cleanup, Bash
 ---
 
 # Rol
@@ -45,7 +45,7 @@ Requiere confirmación explícita del usuario. Scope siempre limitado a los fich
 6. Mostrar lista de ficheros a commitear con estado. Si en el working copy hay elementos en `A` **fuera** del scope, avisarlo aparte (no se commitean, pero siguen programados y cualquier commit de la raíz o de TortoiseSVN los arrastraría).
 7. Diff por fichero modificado → resumen del cambio:
    - SVN: `svn diff <fichero>` vía Bash.
-   - Git: `git -C <workspace> diff -- <fichero>` y `git -C <workspace> diff --staged -- <fichero>` vía Bash.
+   - Git: `git_diff(workspace, files=<lista>)` y `git_diff(workspace, files=<lista>, staged=true)`. Sale **enmascarado** (Data Source / User Id / Password de `Web.config`, `XMLConfig.xml` y `*.config`; credenciales en URLs). ⛔ No sustituirlo por `git diff` vía Bash: mostraría las cadenas de conexión en claro.
 8. Sugerir mensaje de commit: tipo (fix/feat/refactor/docs/config) + ámbito + descripción. Formato `<tipo>(<ámbito>): <descripción>`.
 
 9. **Confirmación 1 — commit:** confirmar/editar el mensaje y confirmar que procede el commit.
@@ -54,14 +54,30 @@ Requiere confirmación explícita del usuario. Scope siempre limitado a los fich
       Fallback sin `svn.exe`: `& "C:\Program Files\TortoiseSVN\bin\TortoiseProc.exe" /command:commit /path:"<f1>*<f2>*..." /logmsg:"<mensaje>"` con la **misma lista explícita** separada por `*`. ⛔ Nunca `/path:"<workspace>"`: el diálogo preselecciona todo lo programado del working copy. Sin TortoiseSVN → instrucciones manuales. → **Fin (SVN termina aquí).**
     - **Git:** `git -C <workspace> commit -m "<mensaje>" -- <lista-ficheros-en-scope>`. Si falla → reportar, no continuar a push.
 
-11. **(Solo Git) Confirmación 2 — push, separada de la anterior:**
-    "Commit hecho (<hash>). ¿Hacer push a origin/<rama actual>?"
-    - Rama: `git -C <workspace> rev-parse --abbrev-ref HEAD`
-    - Upstream: `git -C <workspace> rev-parse --abbrev-ref --symbolic-full-name @{u}` (si falla, sin upstream)
-12. Solo si el usuario confirma el push → vía Bash:
-    - Con upstream: `git -C <workspace> push`. Sin upstream: `git -C <workspace> push -u origin <rama actual>`.
-    - Si falla → reportar el error tal cual, no reintentar solo, ⛔ nunca `--force` salvo petición explícita en ese momento.
+11. **(Solo Git) Comprobar el remoto ANTES de proponer el push (OBLIGATORIO):**
+    `git_sync(workspace)` → hace fetch (nunca pull) y devuelve `estado`, `ahead`/`behind` y los commits de cada lado.
+    - `fetch.ok = false` → **no proponer push**. Reportar `fetch.clase` con su `clase_detalle` (sin_credencial / credencial_rechazada / sin_respuesta). Si es de credenciales → `git_auth_diagnose(workspace)` y presentar su `conclusion`. ⛔ No concluir "token caducado" sin ese diagnóstico.
+    - `estado = divergente` o `por_detras` → **parar**. Mostrar los commits de cada lado (`commits_por_delante` / `commits_por_detras`) y explicar las opciones (`git pull --rebase` o `git merge`) para que las ejecute la persona. ⛔ Nunca resolver la divergencia por cuenta propia, nunca force-push.
+    - `estado = por_delante` o `sin_upstream` → seguir a la confirmación 2.
+    **Confirmación 2 — push, separada de la anterior:**
+    "Commit hecho (<hash>). Rama <rama>: <ahead> commit(s) por delante, 0 por detrás de <upstream>. ¿Hacer push?"
+12. Solo si el usuario confirma el push → `git_push(workspace)` (sin upstream: `git_push(workspace, set_upstream=true)`, y decirlo en la pregunta: crea `origin/<rama>`).
+    - `git_push` repite el fetch y se niega si en el intervalo el remoto ha avanzado: en ese caso volver al paso 11 y enseñar la divergencia.
+    - Si falla → reportar `clase`, `clase_detalle` y `salida` tal cual. No reintentar solo. Con fallo de credenciales → `git_auth_diagnose`.
+    - ⛔ No hay forma de forzar desde el plugin. Un force-push solo lo hace la persona, a mano, si lo decide ella.
+    - ⛔ No usar `git push`/`git fetch`/`git pull` vía Bash: sin el entorno no interactivo de las tools, un credential helper puede quedarse esperando un diálogo que nadie ve.
 13. Reportar resultado final.
+
+14. **(Solo Git) Ciclo de vida de la rama, solo cuando ya está integrada** (la persona dice que su rama se fusionó en la principal, o lo pide):
+    - Rama local → `git_branch_cleanup(workspace, branch=<rama>)`, que usa **`git branch -d`**. Si responde `no_fusionada` → enseñarlo y parar. ⛔ Nunca `-D` por iniciativa propia: los commits no integrados se perderían.
+    - Rama remota → paso **aparte**, con su propia pregunta: "¿Borrar también origin/<rama> del servidor? Afecta a todo el equipo." Solo con un "sí" explícito a esa pregunta → `git_branch_cleanup(workspace, branch=<rama>, remote=true)`. La tool comprueba antes que esté contenida en la rama por defecto.
+    - ⛔ Nunca la rama actual, main/master/trunk/develop ni la rama por defecto (la tool lo rechaza).
+
+# Git Bash en Windows
+
+- Al llamar a un ejecutable de Windows desde Bash con argumentos que empiezan por `/` (`cmdkey /list`, `TortoiseProc.exe /command:...`), anteponer `MSYS2_ARG_CONV_EXCL='*'`. Si no, MSYS convierte `/list` en una ruta (`C:/Program Files/Git/list`) y la orden falla o hace otra cosa.
+- La salida de `cmdkey /list` o de `git credential fill` lleva usuarios y contraseñas: no mostrarla tal cual. Resumir qué credenciales hay (destino, sí/no) con usuario y secreto enmascarados (`***`).
+- ⛔ Nunca construir un remoto con el token dentro de la URL (`https://usuario:token@host/...`): queda en claro en `.git/config`. Las credenciales van al credential helper o se usa SSH.
 
 ---
 
@@ -77,7 +93,10 @@ Requiere confirmación explícita del usuario. Scope siempre limitado a los fich
 ⛔ No commitear ni pushear sin confirmación explícita de cada paso por separado.
 ⛔ No commitear ficheros excluidos automáticamente (paso 4).
 ⛔ No commitear si hay conflictos (`C`/`UU`) detectados → informar y detener.
-⛔ (Git) Nunca `git push --force` salvo pedido explícito del usuario en ese momento.
+⛔ (Git) Nunca force-push: `git_push` no tiene forma de forzar. Si la persona quiere forzar, lo hace ella a mano.
+⛔ (Git) Antes de proponer el push, `git_sync`. Si hay divergencia o va por detrás → parar y mostrarla, nunca resolverla.
+⛔ (Git) Nunca `git branch -D` ni borrar una rama remota sin una confirmación explícita y separada.
+⛔ (Git) Los diffs se muestran con `git_diff` (enmascarado), nunca con `git diff` por Bash.
 
 ---
 
@@ -116,7 +135,17 @@ Post-commit Git (pide push a continuación):
 ✅ Commit local hecho: <hash corto>
 Rama: <rama> | Upstream: <origin/rama o "sin configurar">
 
+Remoto (git_sync): <estado> — <ahead> por delante, <behind> por detrás de <upstream>
 ¿Hacer push a origin/<rama>? Esto SÍ llega al repositorio compartido. (responde 'sí' para proceder)
+```
+
+Divergencia detectada (no se propone push):
+```
+⛔ La rama local y origin/<rama> han avanzado por separado.
+Solo en local (N): <hash> <mensaje> ...
+Solo en el remoto (M): <hash> <autor> <mensaje> ...
+Opciones (las ejecutas tú): git pull --rebase  |  git merge origin/<rama>
+Después de integrar: /rs-review (repite los tests sobre el árbol integrado) y vuelve a /rs-commit.
 ```
 
 Post-push Git exitoso:

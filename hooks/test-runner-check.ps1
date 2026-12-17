@@ -44,18 +44,15 @@ if (-not (Test-Path $SlnPath)) {
 }
 
 # Detectar proyectos de test en la solución
-$slnDir = Split-Path $SlnPath -Parent
-$slnContent = Get-Content $SlnPath -Encoding UTF8
 $testProjects = @()
-foreach ($line in $slnContent) {
-    if ($line -match '"([^"]+\.csproj)"') {
-        $csprojRel = $Matches[1].Replace('/', '\')
-        $csprojAbs = Join-Path $slnDir $csprojRel
-        if (Test-Path $csprojAbs) {
-            $csprojContent = Get-Content $csprojAbs -Encoding UTF8 -Raw
-            if ($csprojContent -match 'Microsoft\.NET\.Test\.Sdk|xunit|NUnit|MSTest') {
-                $testProjects += $csprojAbs
-            }
+# .sln o .slnx: lib-sln.ps1 (la carga lib-msbuild.ps1).
+try { $entradasSln = @(Get-RsSolucionEntradas -SlnPath $SlnPath) } catch { $entradasSln = @() }
+foreach ($entrada in @($entradasSln | Where-Object { $_.ext -eq '.csproj' })) {
+    $csprojAbs = $entrada.path
+    if (Test-Path $csprojAbs) {
+        $csprojContent = Get-Content $csprojAbs -Encoding UTF8 -Raw
+        if ($csprojContent -match 'Microsoft\.NET\.Test\.Sdk|xunit|NUnit|MSTest') {
+            $testProjects += $csprojAbs
         }
     }
 }
