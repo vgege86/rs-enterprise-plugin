@@ -132,7 +132,10 @@ function Get-RsProyectosSln {
         $proyectos += (Get-RsProyectoInfo -ProjectPath $e.path -Nombre $e.name)
     }
 
-    return ,@($proyectos)
+    # Sin coma unaria (ver Get-RsSolucionEntradas): el único llamante recoge con @(...). La coma
+    # anidaba el resultado; funcionaba por enumeración de miembros con proyectos y, con una
+    # solución sin proyectos, metía una entrada vacía en `projects` del veredicto.
+    return $proyectos
 }
 
 # ---------------------------------------------------------------------------------------------------

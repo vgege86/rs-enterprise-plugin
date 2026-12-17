@@ -38,6 +38,9 @@ function Test-RsSlnx {
 # Proyectos declarados en la solución → [pscustomobject]@{ name; path (absoluta, normalizada); rel; ext }
 # ext = '.csproj' | '.vbproj' | '.vdproj' | otra. Las carpetas de solución no son proyectos.
 # Lanza si un .slnx no es XML válido: quien llama decide si eso es error o "sin proyectos".
+# Se devuelve SIN la coma unaria: los llamantes recogen con @(...). Con `return ,@(...)` + `@(...)`
+# el resultado queda anidado (un array cuyo único elemento es el array de entradas) y los
+# Where-Object posteriores comparan arrays en vez de entradas.
 # ---------------------------------------------------------------------------------------------------
 function Get-RsSolucionEntradas {
     param([Parameter(Mandatory=$true)][string]$SlnPath)
@@ -72,7 +75,7 @@ function Get-RsSolucionEntradas {
         # GetFullPath normaliza los "..\" — Join-Path solo concatena y dejaría rutas sin resolver.
         $e | Add-Member -NotePropertyName path -NotePropertyValue ([System.IO.Path]::GetFullPath((Join-Path $slnDir $e.rel)))
     }
-    return ,@($entradas)
+    return $entradas
 }
 
 # ---------------------------------------------------------------------------------------------------
