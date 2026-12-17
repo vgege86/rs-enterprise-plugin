@@ -1,5 +1,28 @@
 # RS Enterprise Agent — Changelog
 
+## 3.34.0 — 2026-12-17
+
+### El orquestador reconoce las soluciones `.slnx`
+
+`.slnx` es el formato XML de solución de Visual Studio 2022 17.13+ (`<Solution><Project Path="..."/></Solution>`).
+El plugin no lo veía:
+
+- **Disparador**: `hooks/skill-trigger.ps1` buscaba `\.sln\b`, que no casa con `X.slnx` (tras `sln` viene
+  una letra: no hay límite de palabra). Ahora `\.slnx?\b`. La descripción de la skill y de `plugin.json`,
+  el comando `/rs-enterprise-agent` y el patrón del pipeline (`X.slnx - cambio`) lo nombran.
+- **Resolución de la solución** (`SKILL.md`): busca `<Solución>.sln` y `<Solución>.slnx`; si existen las
+  dos con el mismo nombre, pregunta cuál usar en vez de elegir sola.
+- **Lectura de proyectos única** (`hooks/lib-sln.ps1`, nueva): cada hook tenía su regex sobre el `.sln` de
+  texto y con un `.slnx` salían 0 proyectos — scope vacío y `compile_check`/`run_tests` sin compilador.
+  La usan `parse-sln` (devuelve `sln_format`), `lib-msbuild`, `test-runner-check`, `scan-aspx` y
+  `map-dependencies` (que además encuentra los `.slnx`).
+- **Versiones**: un `.slnx` solo lo abren MSBuild 17.13+ y el SDK de .NET 9.0.200+. Con uno anterior,
+  `compile_check`/`run_tests` devuelven `builder_error`/`runner_error` (entorno, no fallo del código).
+- Fuera de alcance: los hooks de entrega (`batch-build`, `installer-batch`, `actualizador-build`)
+  siguen construyendo `Batch\Soluciones\<nombre>.sln`.
+- Tests `tests/Sln.Tests.ps1`: mismos proyectos en `.sln` y `.slnx`, `DisplayName`, rutas con `..`,
+  `.slnx` mal formado, umbrales de versión, `parse-sln` con instalador y el disparador.
+
 ## 3.33.0 — 2026-12-11
 
 ### Capa Git adaptada a cómo se usa en el entorno real

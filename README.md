@@ -7,7 +7,7 @@ Plugin de Claude Code para desarrollo C# en soluciones **uCollect / RS**. Combin
 
 Todo respeta el **scope de la .sln activa**, la arquitectura por capas uCollect y las convenciones RS.
 
-> Versión actual: **3.33.0** — ver `CHANGELOG.md` para el detalle por versión.
+> Versión actual: **3.34.0** — ver `CHANGELOG.md` para el detalle por versión.
 
 ---
 
@@ -154,7 +154,7 @@ AgendaWeb.sln - modificar lógica de pedidos
 /rs-impacto RCLIENTES en RSProcIN.sln
 ```
 
-**3. Lenguaje natural** — cualquier mención de una `.sln` o solución RS dispara el plugin:
+**3. Lenguaje natural** — cualquier mención de una `.sln` o `.slnx` (formato XML de Visual Studio 2022 17.13+) o de una solución RS dispara el plugin:
 
 ```
 audita AgendaWeb.sln

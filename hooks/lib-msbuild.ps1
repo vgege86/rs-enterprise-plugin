@@ -35,6 +35,9 @@
 $script:RsMsBuildPath = $null
 $script:RsVsTestPath  = $null
 
+# Lectura de proyectos de .sln y .slnx (una sola implementación para todos los hooks).
+. (Join-Path $PSScriptRoot "lib-sln.ps1")
+
 # ---------------------------------------------------------------------------------------------------
 # ¿El TFM declarado es .NET Framework?
 #
@@ -120,16 +123,13 @@ function Get-RsProyectoInfo {
 function Get-RsProyectosSln {
     param([Parameter(Mandatory=$true)][string]$SlnPath)
 
-    $slnDir     = Split-Path -Parent $SlnPath
     $proyectos  = @()
 
-    foreach ($linea in (Get-Content -LiteralPath $SlnPath -Encoding UTF8)) {
-        if ($linea -notmatch 'Project\([^)]+\)\s*=\s*"([^"]+)",\s*"([^"]+\.(?:csproj|vbproj))"') { continue }
-        $nombre = $Matches[1].Trim()
-        $rel    = $Matches[2].Trim().Replace('/', '\')
-        # GetFullPath normaliza los "..\" — Join-Path solo concatena y dejaría rutas sin resolver.
-        $ruta   = [System.IO.Path]::GetFullPath((Join-Path $slnDir $rel))
-        $proyectos += (Get-RsProyectoInfo -ProjectPath $ruta -Nombre $nombre)
+    # .sln o .slnx: lib-sln.ps1. Un .slnx que no es XML válido se trata como "sin proyectos
+    # legibles" (el veredicto lo dice) en vez de tumbar el hook.
+    try { $entradas = @(Get-RsSolucionEntradas -SlnPath $SlnPath) } catch { $entradas = @() }
+    foreach ($e in @($entradas | Where-Object { $_.ext -in @('.csproj', '.vbproj') })) {
+        $proyectos += (Get-RsProyectoInfo -ProjectPath $e.path -Nombre $e.name)
     }
 
     return ,@($proyectos)
@@ -439,6 +439,7 @@ function Get-RsBuildToolchain {
             }
         })
         error              = $null
+        sln_format         = $(if (Test-RsSlnx $SlnPath) { 'slnx' } else { 'sln' })
     }
 
     if ($builder -eq 'msbuild') {
@@ -462,6 +463,25 @@ function Get-RsBuildToolchain {
         else {
             $resultado.error = "dotnet CLI no encontrado en PATH. ⛔ La compilación NO se ha verificado: " +
                                "problema de entorno, NO un fallo del código."
+        }
+    }
+
+    # .slnx: solo lo abren MSBuild 17.13+ y el SDK 9.0.200+. Con uno anterior el build fallaría
+    # con un error que parece del código; se informa como entorno, igual que un compilador ausente.
+    if (-not $resultado.error -and $resultado.sln_format -eq 'slnx' -and $resultado.builder_path) {
+        $version = $null
+        if ($builder -eq 'msbuild') {
+            try { $version = (Get-Item -LiteralPath $resultado.builder_path).VersionInfo.FileVersion } catch { $version = $null }
+        }
+        else {
+            try { $version = (& $resultado.builder_path --version 2>$null | Select-Object -First 1) } catch { $version = $null }
+        }
+        $resultado.builder_version = "$version"
+        if ($version -and -not (Test-RsSlnxSoportado -Herramienta $builder -Version $version)) {
+            $minimo = if ($builder -eq 'msbuild') { 'MSBuild 17.13 (Visual Studio 2022 17.13)' } else { 'SDK de .NET 9.0.200' }
+            $resultado.error = "La solución es .slnx y $builder $version no sabe abrirla: hace falta $minimo o superior. " +
+                               "Actualiza Visual Studio / el SDK, o usa la .sln equivalente si existe. ⛔ La compilación " +
+                               "NO se ha verificado: problema de entorno, NO un fallo del código."
         }
     }
 

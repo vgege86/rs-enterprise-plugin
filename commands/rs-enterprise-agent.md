@@ -1,11 +1,11 @@
 ---
 description: "Pipeline completo de desarrollo automatizado para una solución RS: planificación, análisis, validación, testing y build."
-argument-hint: "<Solución>.sln - <cambio a realizar>"
+argument-hint: "<Solución>.sln|.slnx - <cambio a realizar>"
 ---
 
 Invoke the `rs-enterprise-agent` skill — full pipeline mode (planning → analysis → validation → testing → build).
 
-Trigger: message matches `<Solution>.sln - <change description>` (e.g. "AgendaWeb.sln - FrmBusqueda.aspx - cambia X").
+Trigger: message matches `<Solution>.sln - <change description>` or `<Solution>.slnx - <change description>` (e.g. "AgendaWeb.sln - FrmBusqueda.aspx - cambia X", "RSServicio.slnx - corrige X"). Both solution formats are supported.
 Not for the direct modes (audit/diff/ERD/idiomas/commit/etc.) — those have their own `/rs-*` command and dispatch to a single subagent instead of running this pipeline.
 
 ⛔ The pipeline itself — stage list, handoff contract per stage, flow control, the Gate A plan

@@ -28,8 +28,8 @@ disponibles para lo que no está en la CLI o para depurar un hook concreto.
 | Tool | Uso |
 |------|-----|
 | `ping()` | Health check — **version**, **server_path**, hooks_dir, hooks_found, svn_cli, git_cli, python version. NO spawnea subprocesos: `svn_cli`/`git_cli` = `null` si aún no se comprobaron (perezoso, se resuelven al usar una tool VCS). `server_path`/`version` delatan si se está sirviendo una copia obsoleta fuera del plugin |
-| `get_scope(sln_path)` | Paso 1b — parsea .sln → scope_dirs, tipo (Batch/Online/Servicio/Unknown), workspace (resuelto al trunk), installer_vdproj. Servicio = solución con Setup Project .vdproj |
-| `validate_solution(sln_path)` | Paso 2 — confirma que la .sln existe y es accesible |
+| `get_scope(sln_path)` | Paso 1b — parsea la solución (`.sln` o `.slnx`, `sln_format`) → scope_dirs, tipo (Batch/Online/Servicio/Unknown), workspace (resuelto al trunk), installer_vdproj. Servicio = solución con Setup Project .vdproj |
+| `validate_solution(sln_path)` | Paso 2 — confirma que la solución (`.sln` o `.slnx`) existe y es accesible |
 | `detect_vcs(workspace)` | Detecta SVN/Git subiendo por las carpetas → `{vcs, root}`. Llamar antes de cualquier tool `svn_*`/`git_*`. En Git añade `real_root`, `git_dir`, `git_common_dir` e `is_worktree`, **después de resolver rutas reales** (unidad mapeada o `subst`: `N:\` → `C:\Desarrollo\GIT\`), para no tomar por worktree la misma carpeta vista por otra letra |
 | `get_db_config(workspace)` | Paso BD — lee .rs-databases.json → motor, datasource, schema (principal) + conexiones[], motores[] |
 | `find_symbol(symbol, scope_dirs, symbol_type?)` | Localiza clases/métodos/propiedades en scope |

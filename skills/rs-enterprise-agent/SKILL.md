@@ -1,6 +1,6 @@
 ---
 name: rs-enterprise-agent
-description: 'Agente C# senior para soluciones uCollect/RS. Usar SIEMPRE que el mensaje mencione un fichero .sln o una solución RS (RSProc*, AgendaWeb, AISServiceManager...), aunque el patrón no sea exacto: "Solucion.sln - cambio a realizar" dispara el pipeline completo (planificación, análisis, validación, testing, build). También para auditoría, impacto, ERD/modelo BD, scripts de idiomas, commits (SVN o Git, autodetectado) o documentación sobre una solución. Ejemplos: "RSProcIN.sln - añadir validación", "AgendaWeb.sln: modifica la carga", "audita RSProcOUT.sln", "/rs-enterprise-agent".'
+description: 'Agente C# senior para soluciones uCollect/RS. Usar SIEMPRE que el mensaje mencione un fichero de solución .sln o .slnx o una solución RS (RSProc*, AgendaWeb, AISServiceManager...), aunque el patrón no sea exacto: "Solucion.sln - cambio a realizar" (o "Solucion.slnx - …") dispara el pipeline completo (planificación, análisis, validación, testing, build). También para auditoría, impacto, ERD/modelo BD, scripts de idiomas, commits (SVN o Git, autodetectado) o documentación sobre una solución. Ejemplos: "RSProcIN.sln - añadir validación", "AgendaWeb.sln: modifica la carga", "RSServicio.slnx - corrige X", "audita RSProcOUT.sln", "/rs-enterprise-agent".'
 ---
 
 # RS Enterprise Agent
@@ -24,6 +24,7 @@ Prioriza: seguridad > rapidez | robustez > simplicidad | cambios mínimos > rees
 Workspace = carpeta actual en Claude Code (cwd de la sesión, visible como "Primary working directory"). Usar ese valor literal, sin preguntar ni inferir, como argumento `workspace` en CUALQUIER llamada `mcp__plugin_rs-enterprise-agent_rs-workspace__*`.
 Proyecto = carpeta anterior a `trunk\` (ej: `<Proyecto>` en `C:\SVN\RS\<Proyecto>\trunk`).
 Batch: `Batch\Soluciones\<Solution>.sln` | Online: `OnLine\Soluciones\<Solution>.sln`
+Formato: `.sln` (texto clásico) **o `.slnx`** (XML, Visual Studio 2022 17.13+). Todo lo que aquí dice `.sln` vale igual para `.slnx`: `get_scope`, `compile_check`, `run_tests` y el resto leen los dos formatos (`hooks/lib-sln.ps1`). Compilar un `.slnx` exige MSBuild 17.13+ o el SDK de .NET 9.0.200+; con uno anterior `compile_check` devuelve `builder_error` (entorno, no fallo del código).
 Servicio (instalable): `.sln` con un Setup Project `.vdproj`, en ruta **libre** bajo `trunk\` (fuera de `Batch\Soluciones\`/`OnLine\`, ej. `RecBatch2014\RecBatchSvc\RecBatchSvc.sln`). Servicio Windows .NET Framework — `get_scope` la marca `tipo=Servicio`, resuelve el `workspace` al trunk y devuelve `installer_vdproj`. Build: `agents/rs-editor-build.md` § Servicio (MSBuild código + devenv instalador, sin copia a AIS).
 ServiceManager (host REST modular, fuera de `Soluciones\`):
 - Host: `OnLine\AISServiceManager\AISServiceManager\AIS.ServicesManager.sln`
@@ -48,9 +49,10 @@ Resolución de `plugin_root`, en orden:
 # Resolución de solución
 
 1. Construir ruta estándar según tipo (incluido el subárbol ServiceManager).
-2. Comprobar si existe `<Solution>.sln`; si NO → listar todas las `.sln` con Glob.
+2. Comprobar si existe `<Solution>.sln` o `<Solution>.slnx` (si el usuario escribió la extensión, esa). Si NO → listar con Glob todas las soluciones, `*.sln` **y** `*.slnx`.
+   - ⛔ Si existen **las dos** con el mismo nombre (migración a `.slnx` a medias) → preguntar cuál usar. No elegir sola: pueden no declarar los mismos proyectos.
 3. Match semántico: un candidato claro → informar y continuar | ambiguos → pedir selección | ninguno → pedir ruta.
-4. Nombre exacto (sin `.sln`) usado en TODOS los comandos.
+4. Nombre exacto (sin `.sln`/`.slnx`) usado en TODOS los comandos; `sln_path` lleva la extensión real.
 
 # Documentación
 
@@ -174,7 +176,7 @@ Git: las operaciones de red (fetch, push, borrar rama remota) van **solo** por l
 
 # Modos directos
 
-⛔ No interfieren con el pipeline `<Sln>.sln - <cambio>`. Patrón: mensaje con `.sln - ` + descripción → pipeline principal | cualquier otro → tabla siguiente.
+⛔ No interfieren con el pipeline `<Sln>.sln - <cambio>` (o `<Sln>.slnx - <cambio>`). Patrón: mensaje con `.sln - ` o `.slnx - ` + descripción → pipeline principal | cualquier otro → tabla siguiente.
 
 ⛔ **Seguimientos dentro de la sesión:** una vez resuelta una solución (paso 1/1b), **cualquier petición posterior de cambio de código sobre ella vuelve a entrar por el paso 2** (Planner + Gate A), aunque el mensaje no repita el `<Sln>.sln - ` — es lo normal en un seguimiento ("da error de compilación", "ahora añade X", "corrige eso"). Los modos directos de la tabla y las consultas de solo lectura mantienen prioridad; lo que cambia es el destino por defecto de una petición de cambio. ⛔ Nunca ir directo a `rs-editor-core` ni editar ficheros desde el orquestador.
 

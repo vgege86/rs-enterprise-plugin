@@ -430,12 +430,12 @@ def _check_git_cli() -> bool:
         return False
 
 
-@tool(description="Parsea .sln → scope_dirs, tipo (Batch/Online/Servicio/Unknown), workspace, installer_vdproj. 'Servicio' = solución instalable con .vdproj (ej. servicio Windows). Usar al inicio de cada tarea (paso 1b). Resultado cacheado en proceso.")
+@tool(description="Parsea la solución (.sln o .slnx) → scope_dirs, sln_format, tipo (Batch/Online/Servicio/Unknown), workspace, installer_vdproj. 'Servicio' = solución instalable con .vdproj (ej. servicio Windows). Usar al inicio de cada tarea (paso 1b). Resultado cacheado en proceso.")
 def get_scope(sln_path: str) -> str:
     return json.dumps(_get_scope(sln_path), ensure_ascii=False, separators=_JSON_SEP)
 
 
-@tool(description="Confirma que la .sln existe y es accesible. Usar en paso 2 del pipeline antes de parse-sln.")
+@tool(description="Confirma que la solución (.sln o .slnx) existe y es accesible. Usar en paso 2 del pipeline antes de parse-sln.")
 def validate_solution(sln_path: str) -> str:
     return json.dumps(_run_ps("validate-solution.ps1", sln_path), ensure_ascii=False, separators=_JSON_SEP)
 
@@ -465,7 +465,7 @@ def find_symbol(symbol: str, scope_dirs: str, symbol_type: str = "any", max_resu
     return json.dumps(result, ensure_ascii=False, separators=_JSON_SEP)
 
 
-@tool(description="Build real → errors[], warnings[], success. El compilador se AUTODETECTA leyendo los .csproj de la solución: MSBuild de Visual Studio si hay proyectos .NET Framework/web/COM, CLI dotnet si todos son SDK-style modernos — devuelve `builder` y `builder_reason`. ⛔ `builder_error` = el compilador que hacía falta no está instalado: la compilación NO se ha verificado, NO es un fallo del código (no reportarlo como error de compilación). no_restore=True omite NuGet restore. builder: auto|dotnet|msbuild fuerza el compilador. max_errors limita lista de errores en contexto (default 20).")
+@tool(description="Build real → errors[], warnings[], success. El compilador se AUTODETECTA leyendo los .csproj de la solución: MSBuild de Visual Studio si hay proyectos .NET Framework/web/COM, CLI dotnet si todos son SDK-style modernos — devuelve `builder` y `builder_reason`. ⛔ `builder_error` = el compilador que hacía falta no está instalado (o, con una .slnx, es anterior a MSBuild 17.13 / SDK 9.0.200): la compilación NO se ha verificado, NO es un fallo del código (no reportarlo como error de compilación). no_restore=True omite NuGet restore. builder: auto|dotnet|msbuild fuerza el compilador. max_errors limita lista de errores en contexto (default 20).")
 def compile_check(sln_path: str, no_restore: bool = True, max_errors: int = 20, builder: str = "auto") -> str:
     args = [sln_path]
     if no_restore:
