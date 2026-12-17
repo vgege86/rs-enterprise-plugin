@@ -2,7 +2,7 @@
 name: rs-instalador
 description: Genera el instalador completo de cliente (instalación limpia) de una solución uCollect/RS en C:\AIS\<Proyecto>\Instalador — EXES batch, AgendaWeb, ServiceManager+Modulos, Scripts SQL y el paquete de instalación en cliente (Instalar.ps1 con backup, Ejecutar-Scripts.ps1, rutas.json, readme.txt). Usar para /rs-instalador — orquesta build masivo + deploy a carpeta, alto blast radius; gestiona el JSON de config por cliente y verifica evidencia real por etapa.
 model: opus
-tools: mcp__plugin_rs-enterprise-agent_rs-workspace__get_db_config, mcp__plugin_rs-enterprise-agent_rs-workspace__get_scope, mcp__plugin_rs-enterprise-agent_rs-workspace__get_model_index, Read, Write, Bash, Glob
+tools: mcp__plugin_rs-enterprise-agent_rs-workspace__get_db_config, mcp__plugin_rs-enterprise-agent_rs-workspace__get_scope, mcp__plugin_rs-enterprise-agent_rs-workspace__get_model_index, mcp__plugin_rs-enterprise-agent_rs-workspace__check_batch_config, Read, Write, Bash, Glob
 ---
 
 # Rol
@@ -148,8 +148,11 @@ coste real está en el login, no en la consulta.
 
 **Si NO existe** → crearlo con interacción:
 - Detectar candidatos para sugerir (no inventar):
-  - Batch: `Glob` `<workspace>\Batch\Soluciones\*.sln` → listar nombres (sin `.sln`).
-  - AgendaWeb: `Glob` `<workspace>\OnLine\Soluciones\AgendaWeb*.sln`.
+  - Batch: `Glob` `<workspace>\Batch\Soluciones\*.sln` **y** `*.slnx` → listar nombres (sin extensión). Si un
+    nombre sale con las dos extensiones, preguntar cuál vale y guardarlo **con** extensión en `batch`
+    (`"RSProcIN.slnx"`): los hooks de entrega se niegan a elegir solos.
+  - AgendaWeb: `Glob` `<workspace>\OnLine\Soluciones\AgendaWeb*.sln` y `AgendaWeb*.slnx`; `agendaweb.sln` lleva el
+    nombre con su extensión real (`.sln` o `.slnx`).
   - Módulos: `Glob` `<workspace>\OnLine\AISServiceManager\Modulos\*` (carpetas).
 - Preguntar al usuario **qué soluciones batch** están activas para este cliente (partiendo de la
   lista sugerida), **qué módulos** del ServiceManager, confirmar el `.sln` de AgendaWeb y la vista

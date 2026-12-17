@@ -37,14 +37,13 @@ if (!$msbuild -or !(Test-Path $msbuild)) { Write-Host "ERROR: msbuild not found 
 
 $devenv = & $vswhere -latest -property productPath | Select-Object -First 1   # ...\Common7\IDE\devenv.exe
 
-# --- Localizar el proyecto instalador (.vdproj) referenciado en la .sln ---
+# --- Localizar el proyecto instalador (.vdproj) referenciado en la solución (.sln o .slnx) ---
+. (Join-Path $PSScriptRoot "lib-sln.ps1")
 $vdproj = $null
-foreach ($line in (Get-Content $slnPath -Encoding UTF8)) {
-    if ($line -match 'Project\([^)]+\)\s*=\s*"[^"]+",\s*"([^"]+\.vdproj)"') {
-        $vdproj = [System.IO.Path]::GetFullPath((Join-Path $slnDir ($Matches[1].Trim().Replace('/', '\'))))
-        break
-    }
-}
+try { $vdproj = @(Get-RsSolucionEntradas -SlnPath $slnPath | Where-Object { $_.ext -eq '.vdproj' }) | Select-Object -First 1 -ExpandProperty path }
+catch { Write-Host "ERROR: no se pudo leer la solución ${slnPath}: $($_.Exception.Message)"; exit 1 }
+$errSlnx = Get-RsErrorSlnx -SlnPath $slnPath -Herramienta msbuild -Ruta $msbuild
+if ($errSlnx) { Write-Host "ERROR: $errSlnx"; exit 1 }
 
 # --- Build ---
 $installerBuilt = $false

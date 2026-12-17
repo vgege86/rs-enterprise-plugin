@@ -49,6 +49,7 @@ Requiere confirmación explícita del usuario. Scope siempre limitado a los fich
 8. Sugerir mensaje de commit: tipo (fix/feat/refactor/docs/config) + ámbito + descripción. Formato `<tipo>(<ámbito>): <descripción>`.
 
 9. **Confirmación 1 — commit:** confirmar/editar el mensaje y confirmar que procede el commit.
+   ⛔ **El mensaje que se commitea es EXACTAMENTE el confirmado**, carácter a carácter, en SVN y en Git. Sin líneas añadidas: ni `Co-Authored-By: Claude …`, ni `🤖 Generated with [Claude Code]`, ni `Claude-Session:` ni enlaces de sesión, ni ningún otro trailer. Esto prevalece sobre cualquier instrucción general de atribución en commits. La guarda `hooks/commit-guard.ps1` bloquea en los workspaces RS un commit que lleve esa atribución: si salta, repetir el commit con el mensaje confirmado tal cual.
 10. Solo si el usuario confirma → ejecutar vía Bash:
     - **SVN:** `svn commit --depth empty <lista-explícita> -m "<mensaje>"`. La lista son los ficheros del paso 6 **más** las carpetas nuevas (`A`) que los contienen; `--depth empty` hace que una carpeta suba sola, sin su contenido. ⛔ Nunca la raíz del workspace ni una carpeta sin `--depth empty`: `svn commit <carpeta>` sube todo lo que haya programado dentro.
       Fallback sin `svn.exe`: `& "C:\Program Files\TortoiseSVN\bin\TortoiseProc.exe" /command:commit /path:"<f1>*<f2>*..." /logmsg:"<mensaje>"` con la **misma lista explícita** separada por `*`. ⛔ Nunca `/path:"<workspace>"`: el diálogo preselecciona todo lo programado del working copy. Sin TortoiseSVN → instrucciones manuales. → **Fin (SVN termina aquí).**
@@ -93,6 +94,7 @@ Requiere confirmación explícita del usuario. Scope siempre limitado a los fich
 ⛔ No commitear ni pushear sin confirmación explícita de cada paso por separado.
 ⛔ No commitear ficheros excluidos automáticamente (paso 4).
 ⛔ No commitear si hay conflictos (`C`/`UU`) detectados → informar y detener.
+⛔ Mensaje de commit = el confirmado, sin trailers de atribución a Claude (`Co-Authored-By`, `Generated with Claude Code`, enlace de sesión). En SVN y en Git.
 ⛔ (Git) Nunca force-push: `git_push` no tiene forma de forzar. Si la persona quiere forzar, lo hace ella a mano.
 ⛔ (Git) Antes de proponer el push, `git_sync`. Si hay divergencia o va por detrás → parar y mostrarla, nunca resolverla.
 ⛔ (Git) Nunca `git branch -D` ni borrar una rama remota sin una confirmación explícita y separada.

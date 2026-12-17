@@ -20,6 +20,8 @@ param(
 )
 
 $OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8
+# .sln o .slnx (host y módulos): lib-sln.ps1.
+. (Join-Path $PSScriptRoot "lib-sln.ps1")
 $ErrorActionPreference = "Stop"
 
 $proyecto = if ((Split-Path $workspace -Leaf) -eq 'trunk') { Split-Path (Split-Path $workspace -Parent) -Leaf } else { Split-Path $workspace -Leaf }
@@ -27,8 +29,11 @@ $jsonPath = Join-Path $workspace "docs\$proyecto-instalador.json"
 if (!(Test-Path $jsonPath)) { Write-Host "ERROR: Config no encontrada: $jsonPath"; exit 1 }
 $cfg = Get-Content $jsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
-$hostSln = Join-Path $workspace "OnLine\AISServiceManager\AISServiceManager\AIS.ServicesManager.sln"
-if (!(Test-Path $hostSln)) { Write-Host "ERROR: host .sln no encontrada: $hostSln"; exit 1 }
+$resHost = Resolve-RsSolucion -Carpeta (Join-Path $workspace "OnLine\AISServiceManager\AISServiceManager") -Nombre "AIS.ServicesManager"
+if ($resHost.error) { Write-Host "ERROR: host: $($resHost.error)"; exit 1 }
+$hostSln = $resHost.path
+$errSlnx = Get-RsErrorSlnx -SlnPath $hostSln -Herramienta dotnet
+if ($errSlnx) { Write-Host "ERROR: $errSlnx"; exit 1 }
 
 $smDir  = Join-Path $destino "ServiceManager"
 $modDir = Join-Path $smDir "Modulos"
@@ -57,13 +62,15 @@ foreach ($mod in $modulos) {
         Write-Host "ERROR: carpeta de módulo no encontrada: $modFolder"
         $fallos += $mod; continue
     }
-    # El .sln del módulo puede llamarse distinto que la carpeta
-    $modSln = Get-ChildItem $modFolder -Filter *.sln -File -Recurse -ErrorAction SilentlyContinue |
-              Select-Object -First 1
-    if (-not $modSln) {
-        Write-Host "ERROR: no hay .sln en $modFolder"
+    # La solución del módulo (.sln o .slnx) puede llamarse distinto que la carpeta.
+    $resMod = Find-RsSolucionEnCarpeta -Carpeta $modFolder
+    if ($resMod.error) {
+        Write-Host "ERROR: $($resMod.error)"
         $fallos += $mod; continue
     }
+    $modSln = Get-Item -LiteralPath $resMod.path
+    $errSlnx = Get-RsErrorSlnx -SlnPath $modSln.FullName -Herramienta dotnet
+    if ($errSlnx) { Write-Host "ERROR: $errSlnx"; $fallos += $mod; continue }
 
     $tmp = Join-Path ([System.IO.Path]::GetTempPath()) "instmod_$($mod -replace '[^\w]','_')"
     if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }

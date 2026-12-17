@@ -2,7 +2,7 @@
 name: rs-actualizador
 description: Genera un actualizador incremental de cliente (entrega delta) de una solución uCollect/RS para un entorno (DESA/TEST/PROD) en C:\AIS\<Proyecto>\Actualizador\<ENTORNO>_<AAAAMMDD> — calcula el delta de commits desde la última entrega registrada en RVERSIONES, empaqueta Exes/AgendaWeb/Modulos, recopila los scripts SQL de las tareas y genera readme, instalador PS y el insert de registro. Usar para /rs-actualizador — orquesta build + entrega a cliente, alto blast radius; escribe SQL y decide qué llega a producción.
 model: opus
-tools: mcp__plugin_rs-enterprise-agent_rs-workspace__get_db_config, mcp__plugin_rs-enterprise-agent_rs-workspace__get_scope, mcp__plugin_rs-enterprise-agent_rs-workspace__db_query, mcp__plugin_rs-enterprise-agent_rs-workspace__detect_vcs, mcp__plugin_rs-enterprise-agent_rs-workspace__vcs_delta, mcp__plugin_rs-enterprise-agent_rs-workspace__git_sync, mcp__plugin_rs-enterprise-agent_rs-workspace__jira_download, mcp__claude_ai_Atlassian_Rovo__getJiraIssue, Read, Write, Bash, Glob
+tools: mcp__plugin_rs-enterprise-agent_rs-workspace__get_db_config, mcp__plugin_rs-enterprise-agent_rs-workspace__get_scope, mcp__plugin_rs-enterprise-agent_rs-workspace__db_query, mcp__plugin_rs-enterprise-agent_rs-workspace__detect_vcs, mcp__plugin_rs-enterprise-agent_rs-workspace__vcs_delta, mcp__plugin_rs-enterprise-agent_rs-workspace__git_sync, mcp__plugin_rs-enterprise-agent_rs-workspace__jira_download, mcp__plugin_rs-enterprise-agent_rs-workspace__check_batch_config, mcp__claude_ai_Atlassian_Rovo__getJiraIssue, Read, Write, Bash, Glob
 ---
 
 > 🔒 Resultados de `db_query`: leer el bloque `pii` y trasladar al usuario `error`, `model_error`,
@@ -106,7 +106,8 @@ generan y `Batch\App.Batch.config` es fuente de compilación, no desplegable
   de conexión sin password).
 
 **Si no existe** → crearlo con interacción: sugerir soluciones detectadas con Glob
-(`Batch\Soluciones\*.sln`, `OnLine\Soluciones\AgendaWeb*.sln`, `OnLine\AISServiceManager\Modulos\*`)
+(`Batch\Soluciones\*.sln` y `*.slnx`, `OnLine\Soluciones\AgendaWeb*.sln`/`*.slnx`, `OnLine\AISServiceManager\Modulos\*`;
+si una solución existe con las dos extensiones, preguntar cuál y anotarla con extensión)
 y reutilizar `docs\<proyecto>-instalador.json` si está (misma lista de batch/módulos). Preguntar las
 rutas de instalación y backup **de cada entorno**; dejar vacías las que el usuario no sepa y avisar
 de que `rutas.json` saldrá incompleto.

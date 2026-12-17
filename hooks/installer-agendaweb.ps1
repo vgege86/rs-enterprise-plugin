@@ -28,14 +28,13 @@ $publishProfile = $cfg.agendaweb.publishProfile
 $slnPath = Join-Path $workspace "OnLine\Soluciones\$slnName"
 if (!(Test-Path $slnPath)) { Write-Host "ERROR: .sln no encontrada: $slnPath"; exit 1 }
 
-# Resolver el .csproj web (el que tiene Web.config en su carpeta) desde la .sln
-$slnDir = Split-Path $slnPath -Parent
-$csprojRefs = Select-String -Path $slnPath -Pattern '"([^"]+\.csproj)"' -AllMatches |
-    ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value }
+# Resolver el .csproj web (el que tiene Web.config en su carpeta) desde la solución (.sln o .slnx).
+. (Join-Path $PSScriptRoot "lib-sln.ps1")
+try { $csprojRefs = @(Get-RsSolucionCsproj -SlnPath $slnPath) }
+catch { Write-Host "ERROR: no se pudo leer la solución ${slnPath}: $($_.Exception.Message)"; exit 1 }
 
 $webCsproj = $null
-foreach ($rel in ($csprojRefs | Select-Object -Unique)) {
-    $abs = [System.IO.Path]::GetFullPath((Join-Path $slnDir $rel))
+foreach ($abs in $csprojRefs) {
     if (Test-Path $abs) {
         $dir = Split-Path $abs -Parent
         if (Test-Path (Join-Path $dir "Web.config")) { $webCsproj = $abs; break }
@@ -53,6 +52,8 @@ Write-Host "Proyecto web: $webCsproj"
 . (Join-Path $PSScriptRoot "lib-msbuild.ps1")
 $vs = Resolve-RsVsMsBuildOrExit -PreferWebTargets
 $msbuild = $vs.msbuild
+$errSlnx = Get-RsErrorSlnx -SlnPath $slnPath -Herramienta msbuild -Ruta $msbuild
+if ($errSlnx) { Write-Host "ERROR: $errSlnx"; exit 1 }
 
 $agendaDir = Join-Path $destino "AgendaWeb"
 if (Test-Path $agendaDir) { Remove-Item $agendaDir -Recurse -Force }

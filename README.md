@@ -7,7 +7,7 @@ Plugin de Claude Code para desarrollo C# en soluciones **uCollect / RS**. Combin
 
 Todo respeta el **scope de la .sln activa**, la arquitectura por capas uCollect y las convenciones RS.
 
-> Versión actual: **3.34.0** — ver `CHANGELOG.md` para el detalle por versión.
+> Versión actual: **3.35.0** — ver `CHANGELOG.md` para el detalle por versión.
 
 ---
 
@@ -295,7 +295,7 @@ Solo lectura, no modifican nada. Sirven para entender riesgo antes de tocar.
 | Comando | Qué hace |
 |---------|----------|
 | `/rs-diff [Solution.sln]` ⚡ | Cambios pendientes de commit, agrupados por solución/proyecto. |
-| `/rs-commit <Solution>.sln` 🔷 | Filtro de scope + diff (enmascarado en `.config`) + mensaje de commit sugerido. **Confirmación explícita** antes de ejecutar. En Git, `commit` y `push` se confirman por separado; antes del push hace fetch y, si la rama ha divergido o va por detrás, se para y la enseña (nunca la resuelve ni hace force-push). Las órdenes de red nunca se quedan esperando credenciales: fallan con la causa clasificada. Ver `references/git.md`. |
+| `/rs-commit <Solution>.sln` 🔷 | Filtro de scope + diff (enmascarado en `.config`) + mensaje de commit sugerido, que se commitea **tal cual** lo confirmas: sin `Co-Authored-By: Claude` ni otros trailers (la guarda `commit-guard.ps1` lo impide en los workspaces RS). **Confirmación explícita** antes de ejecutar. En Git, `commit` y `push` se confirman por separado; antes del push hace fetch y, si la rama ha divergido o va por detrás, se para y la enseña (nunca la resuelve ni hace force-push). Las órdenes de red nunca se quedan esperando credenciales: fallan con la causa clasificada. Ver `references/git.md`. |
 | `/rs-deshacer <Solution>.sln` 🔷 | Revierte los cambios **pendientes** del último cambio del pipeline a su estado versionado. ⛔ Gate de confirmación. No toca commits ya hechos ni la BD. |
 | `/rs-historial [Solution.sln] [N]` ⚡ | Historial de ejecuciones del pipeline y commits. Ej: `/rs-historial RSProcIN.sln 5` |
 | `/rs-validar-req "<req>" --rev <r> [--sln <S>] [--session]` 🟣 | Valida si los commits implementan lo requerido. Detecta tests faltantes. `--rev` = revisión SVN o hash Git (coma para varios); `--session` incluye el transcript de la sesión. |
