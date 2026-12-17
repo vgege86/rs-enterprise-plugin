@@ -46,7 +46,8 @@ $OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
 $resSln = Resolve-RsSolucion -Carpeta (Join-Path (Join-Path $workspace "Batch") "Soluciones") -Nombre $solution
 if ($resSln.error) {
-    Write-Host "ERROR: $($resSln.error)"
+    # "no se encuentra la solucion" se mantiene: lo buscan quienes leen la salida (tests, agentes).
+    Write-Host "ERROR: no se encuentra la solucion — $($resSln.error)"
     exit 1
 }
 $solutionPath = $resSln.path
