@@ -214,6 +214,70 @@ Describe "parse-sln.ps1 con .slnx" {
     }
 }
 
+Describe "Resolve-RsSolucion / Find-RsSolucionEnCarpeta (hooks de entrega)" {
+    It "encuentra la .sln, la .slnx o la indicada con extension" {
+        $d = New-TempDir
+        try {
+            "x" | Set-Content (Join-Path $d "RSProcIN.sln")
+            "<Solution/>" | Set-Content (Join-Path $d "RSProcOUT.slnx")
+            (Resolve-RsSolucion -Carpeta $d -Nombre "RSProcIN").path  | Should -Match 'RSProcIN\.sln$'
+            (Resolve-RsSolucion -Carpeta $d -Nombre "RSProcOUT").path | Should -Match 'RSProcOUT\.slnx$'
+            (Resolve-RsSolucion -Carpeta $d -Nombre "RSProcOUT.slnx").error | Should -BeNullOrEmpty
+            (Resolve-RsSolucion -Carpeta $d -Nombre "RSProcIN.slnx").error  | Should -Match 'no encontrada'
+            (Resolve-RsSolucion -Carpeta $d -Nombre "NoExiste").error       | Should -Match 'no encontrada'
+        }
+        finally { Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It "con .sln y .slnx gemelas no elige: error que nombra las dos" {
+        $d = New-TempDir
+        try {
+            "x" | Set-Content (Join-Path $d "RSProcIN.sln")
+            "<Solution/>" | Set-Content (Join-Path $d "RSProcIN.slnx")
+            $r = Resolve-RsSolucion -Carpeta $d -Nombre "RSProcIN"
+            $r.path  | Should -BeNullOrEmpty
+            $r.error | Should -Match 'dos soluciones'
+            (Resolve-RsSolucion -Carpeta $d -Nombre "RSProcIN.slnx").path | Should -Match 'RSProcIN\.slnx$'
+        }
+        finally { Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It "Find-RsSolucionEnCarpeta encuentra una .slnx en subcarpeta y rechaza gemelas" {
+        $d = New-TempDir
+        try {
+            $sub = Join-Path $d "src"; New-Item -ItemType Directory -Path $sub -Force | Out-Null
+            "<Solution/>" | Set-Content (Join-Path $sub "RSModulo.slnx")
+            (Find-RsSolucionEnCarpeta -Carpeta $d).path | Should -Match 'RSModulo\.slnx$'
+            "x" | Set-Content (Join-Path $sub "RSModulo.sln")
+            (Find-RsSolucionEnCarpeta -Carpeta $d).error | Should -Match 'dos soluciones'
+            $vacia = New-TempDir
+            (Find-RsSolucionEnCarpeta -Carpeta $vacia).error | Should -Match 'no hay'
+            Remove-Item $vacia -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        finally { Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It "Get-RsSolucionCsproj da los mismos .csproj existentes en .sln y .slnx" {
+        $d = New-TempDir
+        try {
+            New-CsprojSdk -Dir (Join-Path $d "Proceso") -Nombre "Proceso" | Out-Null
+            $rels = @("Proceso/Proceso.csproj", "Falta/Falta.csproj")
+            $a = @(Get-RsSolucionCsproj -SlnPath (New-Sln  -Dir $d -Nombre "B" -Relativos $rels))
+            $b = @(Get-RsSolucionCsproj -SlnPath (New-Slnx -Dir $d -Nombre "B" -Relativos $rels))
+            $a.Count | Should -Be 1     # el que no existe en disco no se devuelve
+            $b       | Should -Be $a
+        }
+        finally { Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It "Get-RsErrorSlnx: solo con .slnx y herramienta antigua" {
+        Get-RsErrorSlnx -SlnPath "C:\x\A.sln"  -Herramienta msbuild -Version "16.11.0" | Should -BeNullOrEmpty
+        Get-RsErrorSlnx -SlnPath "C:\x\A.slnx" -Herramienta msbuild -Version "17.14.8" | Should -BeNullOrEmpty
+        Get-RsErrorSlnx -SlnPath "C:\x\A.slnx" -Herramienta msbuild -Version "17.8.3"  | Should -Match '17\.13'
+        Get-RsErrorSlnx -SlnPath "C:\x\A.slnx" -Herramienta dotnet  -Version "8.0.404" | Should -Match '9\.0\.200'
+    }
+}
+
 Describe "skill-trigger.ps1 (disparador del orquestador)" {
     BeforeAll {
         $script:trigger = Join-Path $script:hooks "skill-trigger.ps1"

@@ -1,5 +1,45 @@
 # RS Enterprise Agent — Changelog
 
+## 3.35.0 — 2026-12-17
+
+### Hooks de entrega con soluciones `.slnx`
+
+Desde la 3.34.0 el pipeline entendía `.slnx`, pero los hooks de entrega seguían construyendo la ruta
+`<nombre>.sln` a mano y leyendo los proyectos con su propia regex.
+
+- `hooks/lib-sln.ps1`: `Resolve-RsSolucion` (`<nombre>.sln` o `.slnx`; con extensión, esa), que se
+  **niega** si existen las dos con el mismo nombre (una entrega no elige sola qué compila);
+  `Find-RsSolucionEnCarpeta` para las carpetas de módulos; `Get-RsSolucionCsproj` (sustituye a las dos
+  copias de `Get-CsprojFromSln`); `Get-RsErrorSlnx`.
+- `batch-build`, `installer-batch`, `actualizador-build`, `installer-servicemanager` (host y módulos),
+  `installer-agendaweb` y `service-build` (instalador `.vdproj`) usan esas funciones.
+- Un `.slnx` con un MSBuild anterior a 17.13 (o `dotnet` anterior a 9.0.200 para los módulos) para la
+  entrega **antes** de compilar, con un error claro.
+- `rs-instalador`, `rs-actualizador` y `rs-editor-build` listan `*.sln` y `*.slnx`; si un nombre existe
+  con las dos, se pregunta y se guarda con extensión en la configuración.
+
+### `/rs-commit` ya no deja `Co-Authored-By: Claude` en el mensaje
+
+El plugin no lo pedía: el trailer lo añade Claude Code por defecto cuando el modelo hace un commit.
+
+- `agents/rs-commit.md`: el mensaje que se commitea es **exactamente** el confirmado, sin
+  `Co-Authored-By`, «Generated with Claude Code» ni enlaces de sesión, en SVN y en Git.
+- Guarda nueva `hooks/commit-guard.ps1` (PreToolUse sobre Bash, declarada en `plugin.json`): en un
+  workspace RS bloquea `git commit`, `svn commit`/`ci` y el commit de TortoiseProc/TortoiseGitProc
+  si el mensaje (`-m`, heredoc, `/logmsg` o el fichero de `-F`) lleva esa atribución. Fuera de los
+  workspaces RS no actúa.
+- Para quitarlo en todos los repositorios: `"attribution": { "commit": "" }` en
+  `~/.claude/settings.json` (`includeCoAuthoredBy` está obsoleto). El plugin no toca la configuración
+  personal.
+
+### Agentes que llamaban a tools sin declararlas
+
+Un subagente solo puede usar las tools de su cabecera `tools:`; si no, «No such tool available».
+- `rs-actualizador` y `rs-instalador` → `check_batch_config`; `rs-editor-db-modeler` → `render_erd`;
+  `rs-validacion-bd` → `search_model`.
+- Test nuevo `tests/test_agentes_tools.py`: toda tool rs-workspace que el texto de un agente le manda
+  usar tiene que estar en su `tools:`, y toda tool declarada tiene que existir en el núcleo.
+
 ## 3.34.0 — 2026-12-17
 
 ### El orquestador reconoce las soluciones `.slnx`

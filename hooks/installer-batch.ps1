@@ -98,15 +98,8 @@ $fallos = @()
 # Paso A — Resolver csproj de cada .sln. Separar csproj-exe (a compilar) de librerías (arrastradas).
 # ---------------------------------------------------------------------------------------------------
 function Get-CsprojFromSln($slnPath) {
-    $slnDir = Split-Path $slnPath -Parent
-    $refs = Select-String -Path $slnPath -Pattern '"([^"]+\.csproj)"' -AllMatches |
-            ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique
-    $out = @()
-    foreach ($rel in $refs) {
-        $abs = [System.IO.Path]::GetFullPath((Join-Path $slnDir $rel))
-        if (Test-Path $abs) { $out += $abs }
-    }
-    return $out
+    # .sln o .slnx: hooks\lib-sln.ps1 (la carga lib-msbuild.ps1).
+    return Get-RsSolucionCsproj -SlnPath $slnPath
 }
 
 function Test-IsExeCsproj($csproj) {
@@ -118,11 +111,14 @@ function Test-IsExeCsproj($csproj) {
 $exeCsprojBySln = @{}
 $allCsproj = New-Object System.Collections.Generic.HashSet[string]
 foreach ($sln in $batch) {
-    $slnPath = Join-Path $workspace "Batch\Soluciones\$sln.sln"
-    if (!(Test-Path $slnPath)) {
-        Write-Host "ERROR: .sln no encontrada: $slnPath"
+    $resSln = Resolve-RsSolucion -Carpeta (Join-Path $workspace "Batch\Soluciones") -Nombre $sln
+    if ($resSln.error) {
+        Write-Host "ERROR: $($resSln.error)"
         $fallos += $sln; continue
     }
+    $slnPath = $resSln.path
+    $errSlnx = Get-RsErrorSlnx -SlnPath $slnPath -Herramienta msbuild -Ruta $msbuild
+    if ($errSlnx) { Write-Host "ERROR: $errSlnx"; $fallos += $sln; continue }
     $csprojs = Get-CsprojFromSln $slnPath
     foreach ($cp in $csprojs) { [void]$allCsproj.Add($cp) }
 

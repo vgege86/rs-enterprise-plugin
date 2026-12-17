@@ -94,3 +94,71 @@ function Test-RsSlnxSoportado {
     if ($Herramienta -eq 'msbuild') { return $v -ge [version]'17.13' }
     return $v -ge [version]'9.0.200'
 }
+
+# ---------------------------------------------------------------------------------------------------
+# Hooks de entrega (3.35.0): localizar la solución por nombre y comprobar la herramienta.
+# Devuelven [pscustomobject]@{ path; error }: el hook decide cómo informar y si sigue.
+# ---------------------------------------------------------------------------------------------------
+
+# <Nombre>.sln o <Nombre>.slnx dentro de $Carpeta. Si $Nombre ya trae extensión, solo esa. Si existen
+# las DOS, error: una entrega no elige sola qué solución compila (pueden declarar proyectos distintos).
+function Resolve-RsSolucion {
+    param([Parameter(Mandatory=$true)][string]$Carpeta, [Parameter(Mandatory=$true)][string]$Nombre)
+
+    if (Test-RsRutaSolucion $Nombre) {
+        $ruta = Join-Path $Carpeta $Nombre
+        if (Test-Path -LiteralPath $ruta) { return [pscustomobject]@{ path = $ruta; error = $null } }
+        return [pscustomobject]@{ path = $null; error = "solución no encontrada: $ruta" }
+    }
+    $candidatas = @($script:RsSlnExtensiones | ForEach-Object { Join-Path $Carpeta "$Nombre$_" } |
+                    Where-Object { Test-Path -LiteralPath $_ })
+    if ($candidatas.Count -eq 1) { return [pscustomobject]@{ path = $candidatas[0]; error = $null } }
+    if ($candidatas.Count -gt 1) {
+        return [pscustomobject]@{ path = $null; error = "hay dos soluciones con el mismo nombre ($($candidatas -join ' y ')): " +
+            "indica cuál con la extensión ('$Nombre.sln' o '$Nombre.slnx') o retira la que ya no se usa" }
+    }
+    return [pscustomobject]@{ path = $null; error = "solución no encontrada: $(Join-Path $Carpeta "$Nombre.sln") (ni .slnx)" }
+}
+
+# Primera solución (.sln o .slnx) bajo $Carpeta, recursivo (carpetas de módulos del ServiceManager,
+# donde la solución puede llamarse distinto que la carpeta). Mismo error si la elegida tiene gemela.
+function Find-RsSolucionEnCarpeta {
+    param([Parameter(Mandatory=$true)][string]$Carpeta)
+
+    $primera = Get-ChildItem -LiteralPath $Carpeta -Filter '*.sln*' -File -Recurse -ErrorAction SilentlyContinue |
+               Where-Object { Test-RsRutaSolucion $_.FullName } | Select-Object -First 1
+    if (-not $primera) { return [pscustomobject]@{ path = $null; error = "no hay .sln ni .slnx en $Carpeta" } }
+    return Resolve-RsSolucion -Carpeta $primera.DirectoryName -Nombre $primera.BaseName
+}
+
+# .csproj de la solución que existen en disco, sin repetir (rutas absolutas).
+function Get-RsSolucionCsproj {
+    param([Parameter(Mandatory=$true)][string]$SlnPath)
+    $salida = @()
+    foreach ($e in @(Get-RsSolucionEntradas -SlnPath $SlnPath)) {
+        if ($e.ext -eq '.csproj' -and (Test-Path -LiteralPath $e.path) -and ($salida -notcontains $e.path)) { $salida += $e.path }
+    }
+    return $salida
+}
+
+# Mensaje de error si $SlnPath es .slnx y la herramienta no lo abre; $null si se puede seguir.
+# $Ruta = MSBuild.exe (se lee su FileVersion) o el ejecutable dotnet (se ejecuta --version).
+function Get-RsErrorSlnx {
+    param(
+        [Parameter(Mandatory=$true)][string]$SlnPath,
+        [Parameter(Mandatory=$true)][ValidateSet('msbuild','dotnet')][string]$Herramienta,
+        [string]$Ruta = 'dotnet',
+        [string]$Version
+    )
+    if (-not (Test-RsSlnx $SlnPath)) { return $null }
+    if (-not $Version) {
+        try {
+            if ($Herramienta -eq 'msbuild') { $Version = (Get-Item -LiteralPath $Ruta).VersionInfo.FileVersion }
+            else { $Version = (& $Ruta --version 2>$null | Select-Object -First 1) }
+        } catch { $Version = $null }
+    }
+    if (-not $Version -or (Test-RsSlnxSoportado -Herramienta $Herramienta -Version $Version)) { return $null }
+    $minimo = if ($Herramienta -eq 'msbuild') { 'MSBuild 17.13 (Visual Studio 2022 17.13)' } else { 'SDK de .NET 9.0.200' }
+    return "$SlnPath es .slnx y $Herramienta $Version no sabe abrirla: hace falta $minimo o superior. " +
+           "Actualiza Visual Studio / el SDK o usa la .sln equivalente. No se ha compilado nada."
+}

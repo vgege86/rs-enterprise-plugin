@@ -79,15 +79,8 @@ $fallos = @()
 # documentada y no se toca desde aqui)
 # ---------------------------------------------------------------------------------------------------
 function Get-CsprojFromSln($slnPath) {
-    $slnDir = Split-Path $slnPath -Parent
-    $refs = Select-String -Path $slnPath -Pattern '"([^"]+\.csproj)"' -AllMatches |
-            ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique
-    $out = @()
-    foreach ($rel in $refs) {
-        $abs = [System.IO.Path]::GetFullPath((Join-Path $slnDir $rel))
-        if (Test-Path $abs) { $out += $abs }
-    }
-    return $out
+    # .sln o .slnx: hooks\lib-sln.ps1 (la carga lib-msbuild.ps1).
+    return Get-RsSolucionCsproj -SlnPath $slnPath
 }
 function Test-IsExeCsproj($csproj) {
     return ((Get-Content $csproj -Raw) -match '<OutputType>\s*(Exe|WinExe)\s*</OutputType>')
@@ -114,8 +107,11 @@ if ($batch.Count -gt 0) {
     $exeCsprojBySln = @{}
     $allCsproj = New-Object System.Collections.Generic.HashSet[string]
     foreach ($sln in $batch) {
-        $slnPath = Join-Path $workspace "Batch\Soluciones\$sln.sln"
-        if (!(Test-Path $slnPath)) { Write-Host "ERROR: .sln no encontrada: $slnPath"; $fallos += $sln; continue }
+        $resSln = Resolve-RsSolucion -Carpeta (Join-Path $workspace "Batch\Soluciones") -Nombre $sln
+        if ($resSln.error) { Write-Host "ERROR: $($resSln.error)"; $fallos += $sln; continue }
+        $slnPath = $resSln.path
+        $errSlnx = Get-RsErrorSlnx -SlnPath $slnPath -Herramienta msbuild -Ruta (Get-MsBuild)
+        if ($errSlnx) { Write-Host "ERROR: $errSlnx"; $fallos += $sln; continue }
         $csprojs = Get-CsprojFromSln $slnPath
         foreach ($cp in $csprojs) { [void]$allCsproj.Add($cp) }
         $exeCps = @($csprojs | Where-Object { Test-IsExeCsproj $_ })
@@ -203,8 +199,12 @@ if ($modulos.Count -gt 0) {
         Write-Host "`n--- $mod ---"
         $modFolder = Join-Path $modulosRoot $mod
         if (!(Test-Path $modFolder)) { Write-Host "ERROR: carpeta de modulo no encontrada: $modFolder"; $fallos += $mod; continue }
-        $modSln = Get-ChildItem $modFolder -Filter *.sln -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $modSln) { Write-Host "ERROR: no hay .sln en $modFolder"; $fallos += $mod; continue }
+        # .sln o .slnx; con gemelas, error (ver lib-sln.ps1).
+        $resMod = Find-RsSolucionEnCarpeta -Carpeta $modFolder
+        if ($resMod.error) { Write-Host "ERROR: $($resMod.error)"; $fallos += $mod; continue }
+        $modSln = Get-Item -LiteralPath $resMod.path
+        $errSlnx = Get-RsErrorSlnx -SlnPath $modSln.FullName -Herramienta dotnet
+        if ($errSlnx) { Write-Host "ERROR: $errSlnx"; $fallos += $mod; continue }
 
         $tmp = Join-Path ([System.IO.Path]::GetTempPath()) "actmod_$($mod -replace '[^\w]','_')"
         if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }

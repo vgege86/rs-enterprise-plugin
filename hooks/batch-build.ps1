@@ -19,7 +19,8 @@
     coincide da exit != 0.
 
 .PARAMETER solution
-    Nombre de la solucion, sin .sln (Batch\Soluciones\<solution>.sln).
+    Nombre de la solucion, sin extension (Batch\Soluciones\<solution>.sln o .slnx). Con extension,
+    se usa esa; si existen las dos, el hook se niega (no elige solo).
 
 .PARAMETER workspace
     Raiz del workspace (trunk).
@@ -43,11 +44,13 @@ param(
 $OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8
 . (Join-Path $PSScriptRoot "lib-msbuild.ps1")
 
-$solutionPath = Join-Path (Join-Path (Join-Path $workspace "Batch") "Soluciones") "$solution.sln"
-if (-not (Test-Path -LiteralPath $solutionPath)) {
-    Write-Host "ERROR: no se encuentra la solucion $solutionPath"
+$resSln = Resolve-RsSolucion -Carpeta (Join-Path (Join-Path $workspace "Batch") "Soluciones") -Nombre $solution
+if ($resSln.error) {
+    # "no se encuentra la solucion" se mantiene: lo buscan quienes leen la salida (tests, agentes).
+    Write-Host "ERROR: no se encuentra la solucion — $($resSln.error)"
     exit 1
 }
+$solutionPath = $resSln.path
 
 if ($env:RS_MSBUILD) {
     $msbuild = $env:RS_MSBUILD
@@ -58,6 +61,9 @@ if ($env:RS_MSBUILD) {
     $msbuild = $vs.msbuild
     $vsArgs  = @("-p:VisualStudioVersion=$($vs.visual_studio_version)")
 }
+# .slnx: solo lo abre MSBuild 17.13+. Antes de compilar, no a mitad de la copia.
+$errSlnx = Get-RsErrorSlnx -SlnPath $solutionPath -Herramienta msbuild -Ruta $msbuild
+if ($errSlnx) { Write-Host "ERROR: $errSlnx"; exit 1 }
 
 # --- %TEMP% saturado: con el, MSBuild ha fallado sin dar error. Se avisa; limpiar solo si se pide.
 $tempDir = if ($env:TEMP) { $env:TEMP } else { [IO.Path]::GetTempPath() }

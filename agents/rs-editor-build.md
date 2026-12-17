@@ -35,7 +35,9 @@ Antes de ejecutar:
 
 ## Resolución de solución
 
-| Tipo | Ruta .sln |
+Las soluciones pueden ser `.sln` o `.slnx`: los hooks de build y entrega aceptan las dos (`hooks/lib-sln.ps1`) y se niegan si existen ambas con el mismo nombre. Un `.slnx` exige MSBuild 17.13+ (o SDK 9.0.200+ para los módulos con `dotnet publish`); con uno anterior el hook sale con error antes de compilar.
+
+| Tipo | Ruta (.sln o .slnx) |
 |------|-----------|
 | Batch (`RSProc*`) | `Batch\Soluciones\<Solution>.sln` |
 | Online (Web/UI) | `OnLine\Soluciones\<Solution>.sln` |
