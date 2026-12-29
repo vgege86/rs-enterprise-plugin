@@ -194,6 +194,7 @@ Cada modo despacha a un subagente vía Task tool; el modelo se elige por lo que 
 | Validación BD 🔷 | `/rs-validar-bd`, "valida este DALC contra la BD" | `rs-validacion-bd` (tipos/longitudes/nullabilidad/motor código↔BD) |
 | Rendimiento BD 🟣 | `/rs-perf`, "rendimiento de queries de X", "faltan índices en X" | `rs-perf` (cruza SQL de DALC contra índices del modelo: full-scans, no-sargables, SELECT *) |
 | Datos de prueba 🔷 | `/rs-seed`, "genera datos de prueba de X", "seed de la tabla Y" | `rs-seed` (INSERTs sintéticos respetando tipo/longitud/null/FKs; genera .sql, no ejecuta) |
+| Datos de demo 🟣 | `/rs-demos`, "prepara datos de demo de X", "scripts de demo para el cliente" | `rs-demos` (diseña datos sintéticos desde requisitos → `generate_demo_sql`: scripts SQL Server + Oracle ejecutables N veces; la limpieza solo borra lo que el lote insertó, registrado en `RS_DEMO_REGISTRO`; **gate de diseño**; no ejecuta nada) |
 | Comparar entornos 🔷 | `/rs-comparar-entornos`, "diferencias de esquema entre dev y pro" | `rs-comparar-entornos` (diff de esquema entre dos conexiones de .rs-databases.json vía db_query) |
 | Esquema BD ⚡ | `/rs-schema`, "muéstrame las columnas de X", "esquema de tabla Y" | `rs-esquema` (consulta pura de esquema) |
 | Diff ⚡ | `/rs-diff`, "qué cambió en X" | `detect_vcs` → `rs-diff` (ramifica svn/git) |

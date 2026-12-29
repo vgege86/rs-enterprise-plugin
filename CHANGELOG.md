@@ -1,5 +1,33 @@
 # RS Enterprise Agent — Changelog
 
+## 3.36.0 — 2026-12-29
+
+### Nuevo: `/rs-demos` — datos de demo para clientes, en SQL Server y Oracle
+
+Agente `rs-demos` (Opus): a partir de unos requisitos diseña un conjunto de datos **sintéticos** que
+recorre lo que se quiere enseñar y genera los scripts para los **dos** motores, ejecutables las veces
+que haga falta. Para antes de generar con un **gate de diseño** (tablas, filas, claves, datos
+preexistentes que solo se referencian, comprobaciones) y no ejecuta nada contra la BD.
+
+La garantía: **la limpieza borra únicamente los datos que el propio lote insertó**.
+- Los scripts no los escribe el modelo: el agente escribe una especificación JSON y la tool nueva
+  `generate_demo_sql` (`scripts/demo_sql.py`, de 58 a 59 tools) aplica siempre el mismo patrón.
+- Tabla de control `RS_DEMO_REGISTRO (LOTE, TABLA, CLAVE)`, creada si no existe: cada fila insertada se
+  apunta ahí y la limpieza borra solo lo apuntado para el lote, de hijas a padres.
+- Guarda previa: si una clave de la demo existe en la BD y no es del lote (dato preexistente), o el
+  lote tiene filas en tablas que ya no están en la especificación, el script aborta sin tocar nada.
+- Una transacción (SQL Server `XACT_ABORT` + `BEGIN TRAN`; Oracle `WHENEVER SQLERROR ... ROLLBACK`).
+  Nunca `TRUNCATE`, `UPDATE`, `DROP` ni cascada; filas creadas durante la demo que cuelgan de los datos
+  de demo hacen fallar la limpieza (rollback) en vez de borrarse.
+- Salida en `C:\AIS\<proyecto>\scripts\demos\<lote>\`: `cargar-*`, `limpiar-*` (por motor),
+  la especificación normalizada y un README.
+- `scripts\demos\` no es entregable: `Test-RsScriptDesarrollo` (`hooks/lib-entrega.ps1`) lo rechaza al
+  adjuntar a Mantis/Jira, y `rs-actualizador`/`rs-instalador` lo excluyen.
+- Guía `references/demos.md`. Tests `tests/test_demo_sql.py`: estructura de los dos motores,
+  validación de la especificación y semántica ejecutada en SQLite con las mismas funciones (N
+  ejecuciones dejan el mismo resultado, los datos preexistentes quedan intactos, una clave
+  preexistente hace saltar la guarda).
+
 ## 3.35.0 — 2026-12-17
 
 ### Hooks de entrega con soluciones `.slnx`
