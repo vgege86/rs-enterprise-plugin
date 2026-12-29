@@ -222,8 +222,9 @@ Para cada ID de tarea del delta, descargar los adjuntos `.sql` a `<destino>\scri
 Renombrar con prefijo de orden: `01-<TAREA>-<nombre>.sql`, `02-...`. El orden importa; si hay
 dependencias entre scripts, preguntar el orden al usuario.
 
-⛔ Al recopilar los `.sql` de `C:\AIS\<proyecto>\scripts\`, EXCLUIR siempre la subcarpeta
-`desarrollo\`: contiene GRANT y utilidades de la BD de desarrollo que no deben llegar al cliente.
+⛔ Al recopilar los `.sql` de `C:\AIS\<proyecto>\scripts\`, EXCLUIR siempre las subcarpetas
+`desarrollo\` (GRANT y utilidades de la BD de desarrollo) y `demos\` (datos de demo de `/rs-demos`,
+que crean `RS_DEMO_REGISTRO` e insertan datos sintéticos): ninguna debe llegar al cliente.
 Si un adjunto de la tarea se llama `*_grants_desarrollo.sql` o lleva la cabecera "Solo BD de
 desarrollo", tampoco entra: listarlo en el readme como excluido y avisar.
 

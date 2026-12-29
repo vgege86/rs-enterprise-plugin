@@ -7,7 +7,7 @@ Plugin de Claude Code para desarrollo C# en soluciones **uCollect / RS**. Combin
 
 Todo respeta el **scope de la .sln activa**, la arquitectura por capas uCollect y las convenciones RS.
 
-> Versión actual: **3.35.0** — ver `CHANGELOG.md` para el detalle por versión.
+> Versión actual: **3.36.0** — ver `CHANGELOG.md` para el detalle por versión.
 
 ---
 
@@ -266,6 +266,7 @@ Solo lectura, no modifican nada. Sirven para entender riesgo antes de tocar.
 | `/rs-comparar-entornos [id1] [id2] [tablas]` 🔷 | Diff de esquema entre **dos conexiones** de `.rs-databases.json` (ej. dev vs pro): tablas/columnas/tipos/longitudes/índices divergentes. ⛔ Solo SELECT. Ej: `/rs-comparar-entornos dev pro` |
 | `/rs-sync-indexes [workspace]` ⚡ | Sincroniza índices desde la BD real al modelo (solo Oracle). Preserva índices `source=manual`. |
 | `/rs-seed <Solution>.sln <tabla> [N]` 🔷 | Genera INSERTs sintéticos de prueba respetando tipo/longitud/nullabilidad/FKs/unicidad. Salida a `C:\AIS\<proyecto>\scripts\`. ⛔ No ejecuta contra la BD. Ej: `/rs-seed RSProcIN.sln RCLIENTES 20` |
+| `/rs-demos [<Solution>.sln] <requisitos \| fichero> [--lote demo-<tema>]` 🟣 | Prepara **datos de demo** para clientes a partir de unos requisitos: scripts para **SQL Server y Oracle** en `C:\AIS\<proyecto>\scripts\demos\<lote>\`, ejecutables N veces. Antes de insertar limpian **solo** lo que el propio lote insertó (tabla de control `RS_DEMO_REGISTRO`) y abortan sin tocar nada si una clave de la demo ya existe. Gate de diseño; no ejecuta nada. Ver `references/demos.md`. |
 
 ---
 
@@ -517,9 +518,9 @@ No necesitas esto para usar el plugin, pero explica cómo funciona.
 
 ### MCP Server
 
-Servidor local `mcp/rs-workspace-server.py` (FastMCP) con **58 tools** que envuelven la lógica del plugin. Preferente sobre los hooks — más eficiente en tokens, con caché en memoria y disco.
+Servidor local `mcp/rs-workspace-server.py` (FastMCP) con **59 tools** que envuelven la lógica del plugin. Preferente sobre los hooks — más eficiente en tokens, con caché en memoria y disco.
 
-Desde la 3.30.0 las tools viven en `scripts/rs_core.py` y el servidor solo las registra. Las mismas 58 se pueden usar **por línea de comandos**, con la misma salida y sin el paquete `mcp`, con la CLI `scripts/rs.py`: vía de respaldo cuando el servidor no arranca, y útil a mano o en la CI.
+Desde la 3.30.0 las tools viven en `scripts/rs_core.py` y el servidor solo las registra. Las mismas 59 se pueden usar **por línea de comandos**, con la misma salida y sin el paquete `mcp`, con la CLI `scripts/rs.py`: vía de respaldo cuando el servidor no arranca, y útil a mano o en la CI.
 
 ```
 python scripts/rs.py list                       # herramientas
@@ -626,13 +627,13 @@ Guía de problemas comunes → `references/troubleshooting.md`.
 .claude-plugin/   marketplace.json + plugin.json (manifiesto, versión, hooks)
 .mcp.json         registro del MCP server rs-workspace
 skills/           rs-enterprise-agent (pipeline + modos) · rs-plugin-dev · rs-jira · rs-mantis
-agents/           51 subagentes: pipeline y modos directos
+agents/           52 subagentes: pipeline y modos directos
 commands/         50 definiciones de slash commands
 hooks/            scripts PowerShell (build, SVN/Git, BD, análisis, trigger)
-mcp/              servidor MCP: registra las 58 tools de scripts/rs_core.py
+mcp/              servidor MCP: registra las 59 tools de scripts/rs_core.py
 references/       documentación de referencia (carga bajo demanda)
 docs/             plugin-architecture.md (fuente canónica) + manual-usuario/ (fuente del Word)
-scripts/          rs_core.py (las 58 tools) · rs_git.py (capa Git de red) · rs.py (CLI) · utilidades python (render-erd, render-dashboard, export-dmd…)
+scripts/          rs_core.py (las 59 tools) · rs_git.py (capa Git de red) · rs.py (CLI) · utilidades python (render-erd, render-dashboard, export-dmd…)
 runner/           runner.ps1 — ejecutor de builds (Stop hook)
 tests/            suite de tests del plugin (pytest + Pester)
 executions/       history/<desarrollador>.json — historial de ejecuciones (uno por desarrollador; history.json = histórico anterior a 3.27.0)

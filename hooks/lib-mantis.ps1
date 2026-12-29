@@ -91,7 +91,7 @@ function Get-MantisAttachPlan {
     foreach ($p in $lista) {
         if (Test-RsScriptDesarrollo $p) {
             return @{ ok = $false; files = @(); total = 0
-                      error = "No se adjunta nada de scripts\desarrollo\ (solo BD de desarrollo, NO entregable): $p" }
+                      error = "No se adjunta nada de scripts\desarrollo\ ni scripts\demos\ (desarrollo / datos de demo, NO entregable): $p" }
         }
         if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
             return @{ ok = $false; error = "Fichero no encontrado: $p"; files = @(); total = 0 }

@@ -251,6 +251,7 @@ Estos modos **escriben código** y todos piden **confirmación humana** antes de
 | `/rs-comparar-entornos [id1] [id2] [tablas]` | Sonnet | Diferencias de esquema entre **dos conexiones** configuradas (por ejemplo desarrollo frente a producción): tablas, columnas, tipos, longitudes e índices divergentes. Solo lectura. |
 | `/rs-sync-indexes [workspace]` | Haiku | Sincroniza los índices desde la base de datos real al modelo (solo Oracle). Preserva los índices marcados como manuales. |
 | `/rs-seed <Solution>.sln <tabla> [N]` | Sonnet | Genera INSERTs sintéticos de prueba respetando tipo, longitud, nullabilidad, claves ajenas y unicidad. Escribe un fichero `.sql`; **no lo ejecuta** contra la base de datos. |
+| `/rs-demos [<Solution>.sln] <requisitos>` | Opus | Prepara datos de demo para clientes a partir de unos requisitos: scripts para SQL Server y Oracle que se pueden ejecutar varias veces. Antes de insertar limpian solo lo que el propio lote insertó y, si una clave de la demo ya existe en la BD, abortan sin tocar nada. Pide aprobación del diseño y no ejecuta nada contra la BD. |
 
 ### Rendimiento y validación contra la base de datos
 
@@ -488,7 +489,7 @@ comporta.
 
 ### El servidor MCP
 
-Un servidor local con **58 herramientas** que envuelven la lógica del plugin. Es la vía preferente
+Un servidor local con **59 herramientas** que envuelven la lógica del plugin. Es la vía preferente
 frente a los scripts: más eficiente en tokens, con caché en memoria y en disco.
 
 Su diseño protege la conversación de saturarse:

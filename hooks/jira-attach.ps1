@@ -36,7 +36,7 @@ function Fail([string]$msg) {
 . (Join-Path $PSScriptRoot "lib-entrega.ps1")
 $deDesarrollo = @($Files -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -and (Test-RsScriptDesarrollo $_) })
 if ($deDesarrollo.Count -gt 0) {
-    Fail "No se adjunta nada de scripts\desarrollo\ (solo BD de desarrollo, NO entregable): $($deDesarrollo -join ', ')"
+    Fail "No se adjunta nada de scripts\desarrollo\ ni scripts\demos\ (desarrollo / datos de demo, NO entregable): $($deDesarrollo -join ', ')"
 }
 
 # --- credenciales (fuera del repo) ---

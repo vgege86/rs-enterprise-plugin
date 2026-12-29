@@ -171,7 +171,7 @@ la issue es ambigua → **preguntar al usuario**, no explorar el repositorio.
    - **SQL** → solo **una vez confirmado** el paso anterior: buscar `.sql` generados en la tarea en
      `C:\AIS\<proyecto-lowercase>\scripts\` (`proyecto` = carpeta anterior a `trunk\`), **solo en
      esa carpeta, sin subcarpetas**. ⛔ Nunca lo de `scripts\desarrollo\` (GRANT de la BD de
-     desarrollo, no entregable: el hook lo rechaza igualmente). Si hay →
+     desarrollo) ni lo de `scripts\demos\` (datos de demo de `/rs-demos`): no son entregables, y el hook lo rechaza igualmente. Si hay →
      ⛔ confirmar → `attach -Id <n> -Files <a,b>`. `attached` son los ficheros que el hook ha
      **visto** en la issue tras subirlos; si `success:false` trae `missing`, decir cuáles no
      entraron (no darlos por adjuntados). Si el hook falla por credenciales, avisar cómo crearlas

@@ -494,6 +494,12 @@ Describe "scripts\desarrollo\ nunca se adjunta a una tarea (3.32.0)" {
         Test-RsScriptDesarrollo 'C:\AIS\proy\scripts\desarrollo_v2.sql' | Should -BeFalse
     }
 
+    It "Test-RsScriptDesarrollo reconoce tambien scripts\demos\ (datos de demo, 3.36.0)" {
+        Test-RsScriptDesarrollo 'C:\AIS\proy\scripts\demos\demo-cobros\cargar-demo-cobros-oracle.sql' | Should -BeTrue
+        Test-RsScriptDesarrollo 'C:/ais/proy/Scripts/Demos/x.sql' | Should -BeTrue
+        Test-RsScriptDesarrollo 'C:\AIS\proy\scripts\demos_v2.sql' | Should -BeFalse
+    }
+
     It "mantis-cli attach lo rechaza sin tocar credenciales" {
         $out = & (Join-Path $PSScriptRoot "../hooks/mantis-cli.ps1") -Command attach -Id 42 -Files $script:grant -CredPath "X:\no-existe.json" | ConvertFrom-Json
         $out.success | Should -BeFalse

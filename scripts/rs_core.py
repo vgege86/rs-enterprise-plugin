@@ -274,6 +274,11 @@ _spec_git = importlib.util.spec_from_file_location("rs_git", _RS_GIT)
 _git = importlib.util.module_from_spec(_spec_git)
 _spec_git.loader.exec_module(_git)
 
+# Scripts de datos de demo (3.36.0): scripts/demo_sql.py, solo libreria estandar.
+_spec_demo = importlib.util.spec_from_file_location("demo_sql", PLUGIN_ROOT / "scripts" / "demo_sql.py")
+_demo = importlib.util.module_from_spec(_spec_demo)
+_spec_demo.loader.exec_module(_demo)
+
 # Lineas de diagnostico de sqlplus/sqlcmd, ANCLADAS al principio de linea. Sin anclar, el
 # patron casa con el CONTENIDO de las filas.
 _RX_DIAG = re.compile(r"^\s*(?:ORA-\d{3,6}\b|SP2-\d{3,6}\b|PLS-\d{3,6}\b|Sqlcmd:|Msg \d+\b)")
@@ -1025,6 +1030,19 @@ def check_env(workspace: Workspace) -> str:
 def check_batch_config(workspace: Workspace) -> str:
     if err := _check_workspace(workspace): return json.dumps(err, ensure_ascii=False)
     return json.dumps(_run_ps("batch-centralizar.ps1", workspace), ensure_ascii=False, separators=_JSON_SEP)
+
+
+@tool(description="Genera los scripts de DATOS DE DEMO (/rs-demos) desde una especificación JSON (spec_path; formato en references/demos.md) → para SQL Server y Oracle: cargar-<lote>-<motor>.sql (guarda + limpieza + inserts, ejecutable N veces, en una transacción) y limpiar-<lote>-<motor>.sql (solo limpieza), más la copia de la especificación y un README. La limpieza borra SOLO filas que el lote insertó, apuntadas en la tabla de control RS_DEMO_REGISTRO; si una clave de la demo ya existe y no es del lote, el script aborta sin tocar nada. out_dir vacío → C:\\AIS\\<proyecto>\\scripts\\demos\\<lote>\\ (raíz con RS_AIS_ROOT). No ejecuta nada contra la BD. Error de especificación → success=false con el motivo.")
+def generate_demo_sql(workspace: Workspace, spec_path: str, out_dir: str = "") -> str:
+    if err := _check_workspace(workspace): return json.dumps(err, ensure_ascii=False)
+    try:
+        spec = _demo.load_spec(spec_path)
+        if not out_dir:
+            raiz = os.environ.get("RS_AIS_ROOT") or "C:\\AIS"
+            out_dir = str(Path(raiz) / _proyecto(workspace).lower() / "scripts" / "demos" / spec["lote"])
+        return json.dumps(_demo.generate(spec_path, out_dir), ensure_ascii=False, separators=_JSON_SEP)
+    except _demo.SpecError as e:
+        return json.dumps({"success": False, "error": str(e), "spec_path": spec_path}, ensure_ascii=False)
 
 
 @tool(description="Genera DDL SQL desde el modelo BD → escribe C:\\AIS\\<proyecto>\\scripts\\<proyecto>-ddl-<motor>.sql. Con motor vacío usa motores[] de .rs-databases.json: si hay más de uno, genera un fichero por motor y devuelve {motores, resultados[]}; si el resultado es único (un motor), devuelve el objeto {path, motor, line_count} sin envolver. El SQL no entra en contexto.")
